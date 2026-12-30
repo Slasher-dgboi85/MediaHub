@@ -7,9 +7,11 @@ from pathlib import Path
 from typing import Iterator
 
 import pytest
+from sqlalchemy.orm import Session
 
 from app.core.config import ConfigManager
 from app.core.paths import AppPaths
+from app.database import Database
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 """Folder that holds ``main.py`` and the ``app`` package."""
@@ -37,6 +39,30 @@ def user_paths(tmp_path: Path, app_root: Path) -> AppPaths:
 def manager(user_paths: AppPaths) -> ConfigManager:
     """A configuration manager that uses temporary folders."""
     return ConfigManager(user_paths)
+
+
+@pytest.fixture
+def database_file(tmp_path: Path) -> Path:
+    """Path of a temporary database file.  The folder does not exist yet."""
+    return tmp_path / "data" / "mediahub.db"
+
+
+@pytest.fixture
+def database(database_file: Path) -> Iterator[Database]:
+    """An initialized temporary database.  It is closed after the test."""
+    db = Database(database_file)
+    db.initialize()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+@pytest.fixture
+def session(database: Database) -> Iterator[Session]:
+    """A session inside ``session_scope()``.  Changes are committed at the end."""
+    with database.session_scope() as scope:
+        yield scope
 
 
 @pytest.fixture

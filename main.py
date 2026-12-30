@@ -1,14 +1,15 @@
 """MediaHub entry point.
 
-Version 1.0-A contains the application foundation only: path management,
-configuration, logging and error handling.  The PySide6 desktop shell is added
-in a later stage.  ``python main.py`` loads the configuration, prepares the
-user folders and log file, and reports that the foundation is ready.
+Current development stage: Version 1.0-B (database foundation).  The
+foundation from Version 1.0-A (paths, configuration, logging, error handling)
+is used to prepare the user folders and log file, and the SQLite database is
+created or upgraded.  The PySide6 desktop shell is added in a later stage.
 
 Command line options
 --------------------
 ``--check``
-    Start the foundation, log the result and exit.  Used by automated checks.
+    Start the foundation and the database, log the result and exit.  Used by
+    automated checks.
 ``--version``
     Print the version and exit.
 """
@@ -20,22 +21,21 @@ import sys
 
 from app import APP_NAME, __version__
 from app.core.config import ConfigManager
-from app.core.errors import ConfigurationError, install_excepthook
+from app.core.errors import ConfigurationError, DatabaseError, install_excepthook
 from app.core.logging_setup import configure_logging
 from app.core.paths import AppPaths
+from app.database import Database
 
 EXIT_OK = 0
 EXIT_STARTUP_ERROR = 1
 
-# Used only when configuration and logging could not be started.
-_fallback_logger = logging.getLogger("mediahub.main")
 
+def build_runtime() -> tuple[AppPaths, ConfigManager, Database]:
+    """Prepare folders, configuration, logging and the database.
 
-def build_runtime() -> tuple[AppPaths, ConfigManager]:
-    """Prepare folders, configuration and logging.
-
-    Returns the effective user paths and the loaded configuration manager.
-    Raises :class:`ConfigurationError` when MediaHub cannot start.
+    Returns the effective user paths, the loaded configuration manager and the
+    ready database.  Raises :class:`ConfigurationError` or :class:`DatabaseError`
+    when MediaHub cannot start.
     """
     base_paths = AppPaths.default()
     try:
@@ -53,7 +53,14 @@ def build_runtime() -> tuple[AppPaths, ConfigManager]:
         max_bytes=config.logging.max_bytes,
         backup_count=config.logging.backup_count,
     )
-    return paths, manager
+
+    database = Database(manager.database_file)
+    try:
+        database.initialize()
+    except DatabaseError:
+        database.close()
+        raise
+    return paths, manager, database
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -65,8 +72,8 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_OK
 
     try:
-        paths, manager = build_runtime()
-    except ConfigurationError as exc:
+        paths, manager, database = build_runtime()
+    except (ConfigurationError, DatabaseError) as exc:
         print(f"{APP_NAME} could not start: {exc}", file=sys.stderr)
         return EXIT_STARTUP_ERROR
 
@@ -74,20 +81,25 @@ def main(argv: list[str] | None = None) -> int:
     logger = logging.getLogger("mediahub.main")
     install_excepthook(logger)
 
-    logger.info("%s %s started (development stage 1.0-A: foundation)", config.application.name, config.application.version)
-    logger.info("Settings file: %s", manager.settings_file)
-    logger.info("Data folder: %s", paths.data_dir)
-    logger.info("Log file: %s", paths.log_file)
-    for warning in manager.warnings:
-        logger.warning("%s", warning)
+    try:
+        logger.info("%s %s started (development stage 1.0-B: database foundation)", config.application.name, config.application.version)
+        logger.info("Settings file: %s", manager.settings_file)
+        logger.info("Data folder: %s", paths.data_dir)
+        logger.info("Log file: %s", paths.log_file)
+        logger.info("Database file: %s (schema version %d)", database.database_file, database.schema_version)
+        for warning in manager.warnings:
+            logger.warning("%s", warning)
 
-    print(f"{APP_NAME} {__version__} - Version 1.0-A foundation is ready.")
-    print(f"Settings file: {manager.settings_file}")
-    print("The desktop interface is added in a later development stage. Nothing to open yet.")
+        print(f"{APP_NAME} {__version__} - Version 1.0-B foundation is ready.")
+        print(f"Settings file: {manager.settings_file}")
+        print(f"Database file: {database.database_file} (schema version {database.schema_version})")
+        print("The desktop interface is added in a later development stage. Nothing to open yet.")
 
-    if "--check" in args:
-        logger.info("Startup check finished successfully.")
-    return EXIT_OK
+        if "--check" in args:
+            logger.info("Startup check finished successfully.")
+        return EXIT_OK
+    finally:
+        database.close()
 
 
 if __name__ == "__main__":

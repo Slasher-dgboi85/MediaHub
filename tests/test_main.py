@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 from pathlib import Path
 from typing import Iterator
 
 import pytest
 
 import main
+from app.core.errors import DatabaseError
 
 
 @pytest.fixture(autouse=True)
@@ -38,16 +40,99 @@ def test_check_creates_user_files_in_mediahub_home(
     assert exit_code == main.EXIT_OK
     settings_file = custom_home / "config" / "settings.json"
     log_file = custom_home / "logs" / "mediahub.log"
+    database_file = custom_home / "data" / "mediahub.db"
     assert settings_file.is_file()
     assert log_file.is_file()
+    assert database_file.is_file()
     saved = json.loads(settings_file.read_text(encoding="utf-8"))
     assert saved["application"]["name"] == "MediaHub"
-    assert "foundation is ready" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "foundation is ready" in output
+    assert "schema version 1" in output
     for handler in logging.getLogger().handlers:
         handler.flush()
     log_text = log_file.read_text(encoding="utf-8")
-    assert "development stage 1.0-A" in log_text
+    assert "development stage 1.0-B" in log_text
+    assert "Creating a new database schema (version 1)" in log_text
     assert "Startup check finished successfully" in log_text
+
+
+class _FakeDatabase:
+    """Database stand-in that fails on initialize (no real file is touched)."""
+
+    def __init__(self, database_file: object) -> None:
+        self.database_file = database_file
+        self.closed = False
+
+    def initialize(self) -> int:
+        raise DatabaseError("The database file cannot be opened.", details="test")
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def test_startup_error_is_reported_when_database_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    custom_home = tmp_path / "mediahub-home"
+    monkeypatch.setenv("MEDIAHUB_HOME", str(custom_home))
+    created: list[_FakeDatabase] = []
+
+    def _make_fake(database_file: object) -> _FakeDatabase:
+        fake = _FakeDatabase(database_file)
+        created.append(fake)
+        return fake
+
+    monkeypatch.setattr(main, "Database", _make_fake)
+
+    exit_code = main.main(["--check"])
+
+    assert exit_code == main.EXIT_STARTUP_ERROR
+    error_output = capsys.readouterr().err
+    assert "could not start" in error_output
+    assert "database file cannot be opened" in error_output
+    assert len(created) == 1
+    assert created[0].closed is True
+
+
+def test_startup_error_is_reported_when_database_file_is_corrupt(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    custom_home = tmp_path / "mediahub-home"
+    monkeypatch.setenv("MEDIAHUB_HOME", str(custom_home))
+    database_file = custom_home / "data" / "mediahub.db"
+    database_file.parent.mkdir(parents=True)
+    database_file.write_bytes(b"not a sqlite database " * 20)
+
+    exit_code = main.main(["--check"])
+
+    assert exit_code == main.EXIT_STARTUP_ERROR
+    assert "could not start" in capsys.readouterr().err
+    assert database_file.read_bytes().startswith(b"not a sqlite database")
+
+
+def test_second_start_keeps_existing_database(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    custom_home = tmp_path / "mediahub-home"
+    monkeypatch.setenv("MEDIAHUB_HOME", str(custom_home))
+
+    assert main.main(["--check"]) == main.EXIT_OK
+    database_file = custom_home / "data" / "mediahub.db"
+
+    assert main.main(["--check"]) == main.EXIT_OK
+
+    connection = sqlite3.connect(database_file)
+    try:
+        assert connection.execute("SELECT version FROM schema_version").fetchall() == [(1,)]
+        assert connection.execute("SELECT COUNT(*) FROM titles").fetchone() == (0,)
+    finally:
+        connection.close()
 
 
 def test_startup_error_is_reported_when_user_folder_cannot_be_created(

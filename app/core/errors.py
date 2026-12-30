@@ -51,6 +51,14 @@ class DatabaseError(MediaHubError):
     """A database operation failed.  Used from Version 1.0-B."""
 
 
+class DuplicateRecordError(DatabaseError):
+    """A database rule against duplicates would be broken (Version 1.0-B).
+
+    Raised when a unique value or unique combination already exists, for
+    example a second library entry for the same title.
+    """
+
+
 class SourceError(MediaHubError):
     """A content source failed or is not supported.  Used from Version 1.2."""
 

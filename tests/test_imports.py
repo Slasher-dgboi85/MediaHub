@@ -28,6 +28,18 @@ MODULES = [
     "app.core.errors",
     "app.core.logging_setup",
     "app.core.paths",
+    "app.database",
+    "app.database.base",
+    "app.database.engine",
+    "app.database.schema",
+    "app.database.session",
+    "app.database.models",
+    "app.database.models.bookmark",
+    "app.database.models.library",
+    "app.database.models.progress",
+    "app.database.models.settings",
+    "app.database.models.source",
+    "app.database.models.title",
     "main",
 ]
 
