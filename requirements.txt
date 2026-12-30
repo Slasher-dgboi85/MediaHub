@@ -2,7 +2,8 @@
 #
 # Version 1.0-A (foundation) uses only the Python standard library.
 # Version 1.0-B (database) adds SQLAlchemy for SQLite access.
-# Version 1.0-C (theme engine) needs only the Python standard library.
+# Version 1.0-C (theme engine) and Version 1.0-D (palette generator and
+# theme customizer) need only the Python standard library.
 #
 # Packages are added in the version that first needs them, for example:
 #   PySide6          - desktop interface (Version 1.0-E)

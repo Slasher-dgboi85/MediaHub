@@ -119,6 +119,29 @@ def rgb_to_hex(red: int, green: int, blue: int) -> str:
     return "#" + "".join(f"{channel:02X}" for channel in channels)
 
 
+def normalize_color(value: ColorInput) -> str:
+    """Return any supported colour input as ``#RRGGBB`` in upper case.
+
+    Accepts HEX text (``"#2563EB"`` or ``"#abc"``) or a tuple or list of
+    three RGB channel values from 0 to 255.  This keeps colour
+    representations consistent across the theme customizer and the palette
+    generator.
+
+    Raises
+    ------
+    ColorError
+        When ``value`` is not a valid colour.
+    """
+    if isinstance(value, str):
+        return normalize_hex(value)
+    if isinstance(value, (tuple, list)):
+        return rgb_to_hex(*parse_color(value))
+    raise ColorError(
+        "A colour must be HEX text or three RGB channel values.",
+        details=f"got {type(value).__name__}",
+    )
+
+
 def parse_color(value: ColorInput) -> RGB:
     """Return ``value`` as RGB channel values.
 

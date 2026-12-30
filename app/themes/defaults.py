@@ -126,3 +126,16 @@ _BUILTIN_THEMES: tuple[Theme, ...] = (LIGHT_THEME, DARK_THEME, PURE_BLACK_THEME)
 def builtin_themes() -> dict[str, Theme]:
     """Return a new mapping of built-in theme identifiers to themes."""
     return {theme.id: theme for theme in _BUILTIN_THEMES}
+
+
+def is_reserved_theme_id(theme_id: object) -> bool:
+    """Return ``True`` when ``theme_id`` is a built-in identifier or a legacy alias.
+
+    Reserved identifiers belong to the bundled themes.  They cannot be used
+    for custom themes and can never be overwritten, renamed or deleted.
+    The check is case-insensitive and ignores spaces around the text.
+    """
+    if not isinstance(theme_id, str):
+        return False
+    candidate = theme_id.strip().lower()
+    return candidate in BUILTIN_THEME_IDS or candidate in LEGACY_THEME_ALIASES

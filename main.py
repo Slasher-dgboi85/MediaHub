@@ -1,11 +1,12 @@
 """MediaHub entry point.
 
-Current development stage: Version 1.0-C (theme engine and appearance
-foundation).  The foundation from Version 1.0-A (paths, configuration,
-logging, error handling) prepares the user folders and log file, the SQLite
-database from Version 1.0-B is created or upgraded, and the theme engine loads
-the built-in themes and the saved theme selection.  The PySide6 desktop shell
-is added in a later stage.
+Current development stage: Version 1.0-D (theme customizer backend).  The
+foundation from Version 1.0-A (paths, configuration, logging, error handling)
+prepares the user folders and log file, the SQLite database from Version 1.0-B
+is created or upgraded, and the theme engine from Version 1.0-C loads the
+built-in themes, the saved custom themes and the saved theme selection.
+Version 1.0-D adds the palette generator and the theme customizer logic.  The
+PySide6 desktop shell is added in a later stage.
 
 Command line options
 --------------------
@@ -89,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         active_theme = themes.get_active_theme()
-        logger.info("%s %s started (development stage 1.0-C: theme engine)", config.application.name, config.application.version)
+        logger.info("%s %s started (development stage 1.0-D: theme customizer)", config.application.name, config.application.version)
         logger.info("Settings file: %s", manager.settings_file)
         logger.info("Data folder: %s", paths.data_dir)
         logger.info("Log file: %s", paths.log_file)
@@ -100,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
         for warning in themes.contrast_warnings:
             logger.warning("%s", warning)
 
-        print(f"{APP_NAME} {__version__} - Version 1.0-C theme engine is ready.")
+        print(f"{APP_NAME} {__version__} - Version 1.0-D theme customizer backend is ready.")
         print(f"Settings file: {manager.settings_file}")
         print(f"Database file: {database.database_file} (schema version {database.schema_version})")
         print(f"Active theme: {active_theme.name} ({active_theme.id})")

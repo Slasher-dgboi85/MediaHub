@@ -5,13 +5,19 @@ and reading anime, movies, TV series, manga, manhwa and novels in one place.
 It is written in Python. The desktop interface will use PySide6, and personal
 data is stored in a local SQLite database.
 
-> **Current status: Version 1.0-C — Theme Engine and Appearance Foundation.**
-> Version 1.0-A (paths, configuration, logging, error types, package layout) and
-> Version 1.0-B (SQLite database layer with SQLAlchemy 2.x) are complete.
-> Version 1.0-C adds the theme engine, semantic colour tokens, the Light, Dark
-> and Pure Black Mode built-in themes, and WCAG contrast warnings.
+> **Current status: Version 1.0-D — Palette Generator and Theme Customizer Logic.**
+> Version 1.0-A (paths, configuration, logging, error types, package layout),
+> Version 1.0-B (SQLite database layer with SQLAlchemy 2.x) and Version 1.0-C
+> (theme engine, semantic colour tokens, the Light, Dark and Pure Black Mode
+> built-in themes, WCAG contrast warnings) are complete.
+> Version 1.0-D adds the monochromatic palette generator and the theme
+> customizer backend: colour editing, preview data, contrast reports, and
+> saving, renaming, duplicating, deleting, importing and exporting custom
+> themes.
 > **The graphical interface does not exist yet.** It is added in a later stage
-> of Version 1.0.
+> of Version 1.0. The palette generator and the theme customizer have no
+> PySide6 window in Version 1.0-D; they are Python logic that the future
+> interface will use.
 
 ## What works now
 
@@ -30,8 +36,9 @@ data is stored in a local SQLite database.
   models listed under "Database" below.
 - `app.themes` is the theme engine: semantic colour tokens, colour utilities,
   theme definitions, WCAG contrast checking, the built-in themes including
-  Pure Black Mode, user theme file loading and `ThemeManager`. See "Theme
-  engine" below.
+  Pure Black Mode, user theme file loading and writing, `ThemeManager`, the
+  monochromatic palette generator and `ThemeCustomizer`. See "Theme engine"
+  and "Palette generator and theme customizer (Version 1.0-D)" below.
 - Empty package folders (`ui`, `source_manager`, `media`, `tts`, `background`)
   keep the planned module boundaries. They have no code yet.
 
@@ -41,8 +48,8 @@ data is stored in a local SQLite database.
 - Python 3.11 or 3.12
 - SQLAlchemy 2.x (installed from `requirements.txt`)
 
-The theme engine uses only the Python standard library. Version 1.0-C adds no
-new package.
+The theme engine, the palette generator and the theme customizer use only the
+Python standard library. Versions 1.0-C and 1.0-D add no new package.
 
 ## Install and run on Windows
 
@@ -84,7 +91,7 @@ Windows folders:
 | Database | `%LOCALAPPDATA%\MediaHub\mediahub.db` |
 | Logs | `%LOCALAPPDATA%\MediaHub\logs\mediahub.log` |
 | Cache | `%LOCALAPPDATA%\MediaHub\cache` |
-| User theme files (optional) | `%APPDATA%\MediaHub\themes\*.json` |
+| Custom theme files | `%APPDATA%\MediaHub\themes\<theme-id>.json` |
 
 On Linux the folders are `~/.config/MediaHub`, `~/.local/share/MediaHub` and
 `~/.cache/MediaHub`. On macOS they are under `~/Library/Application Support/MediaHub`
@@ -160,8 +167,11 @@ app/themes/
     definition.py    Theme object, validation, to_dict() and from_dict()
     contrast.py      Relative luminance, WCAG contrast ratio, warnings
     defaults.py      Built-in Light, Dark and Pure Black Mode themes
-    storage.py       Read-only loading of user theme JSON files
+    storage.py       ThemeStore: read, save, update and delete user theme files
     manager.py       ThemeManager: load, list, select, switch, colours
+    palette_generator.py  Monochromatic shades in the HSL colour space
+    customizer.py    ThemeCustomizer: editing sessions, preview, contrast,
+                     save, rename, duplicate, delete, import, export
 ```
 
 - A `Theme` is immutable and is checked when it is created. It holds an
@@ -280,13 +290,19 @@ colours = themes.get_colors()            # all 14 tokens as token-name keys
 - A user theme that was selected stays selected after a restart when its file
   is still in the user theme folder.
 - User theme files are `*.json` files in the `themes` folder inside the user
-  configuration folder. In Version 1.0-C this folder is only read. A bad
-  file is skipped with a warning and never stops MediaHub. Identifiers of
-  built-in themes and their aliases are reserved for built-in use.
+  configuration folder. Version 1.0-C only read this folder. Version 1.0-D
+  saves custom themes there through `ThemeStore` and `ThemeCustomizer`; see
+  "Custom theme persistence" below. A bad file is skipped with a warning and
+  never stops MediaHub. Identifiers of built-in themes and their aliases are
+  reserved for built-in use.
 - `ThemeManager.register_theme()` validates and adds one in-memory theme, for
-  example a theme created by the Version 1.0-D palette generator. Built-in
-  identifiers and aliases cannot be registered; a theme cannot be marked as
-  built-in by a user.
+  example a theme created by the palette generator or the theme customizer.
+  Built-in identifiers and aliases cannot be registered; a theme cannot be
+  marked as built-in by a user.
+- `ThemeManager.unregister_theme()` removes a user theme from the in-memory
+  list. Built-in themes and their aliases cannot be removed. The method does
+  not touch theme files; use `ThemeCustomizer.delete_theme()` for saved custom
+  themes.
 
 ### Colour utilities and contrast checking
 
@@ -347,17 +363,427 @@ python -m pytest tests/test_themes.py tests/test_theme_contrast.py tests/test_th
 All theme tests use temporary folders and temporary configurations. They never
 touch the real user configuration and do not need a display.
 
-### Deferred to Version 1.0-D
+## Palette generator and theme customizer (Version 1.0-D)
 
-- Monochromatic palette generation and colour-wheel logic.
-- Base-colour selection, saturation and brightness adjustment and coordinated
-  shade generation.
-- Individual colour editing with HEX/RGB input, theme duplication, renaming,
-  deleting and preview.
-- Saving custom themes to the user theme folder (theme files are read-only in
-  Version 1.0-C) and the interactive Theme Customizer.
-- PySide6 style sheet generation and the interface. No user interface exists
-  in Version 1.0-C.
+Version 1.0-D adds the backend for the future Theme Customizer page. It uses
+only the Python standard library and does not need PySide6 or a display. The
+existing 14 semantic tokens, the three built-in themes, Pure Black Mode and the
+WCAG contrast checker are unchanged.
+
+### What the palette generator does
+
+The palette generator builds a monochromatic palette from one base colour in
+the HSL colour space. HSL keeps hue, saturation and lightness apart, so all
+shades keep the hue of the base colour. This is monochromatic harmony only; no
+triadic, complementary or analogous harmony is implemented.
+
+1. The base colour (HEX text or three RGB values) is converted to HSL.
+2. The base saturation is multiplied by the `saturation` factor (0.0 to 2.0).
+   0.0 gives neutral greys, 1.0 keeps the base saturation, values above 1.0
+   add saturation up to full saturation.
+3. `shade_count` lightness values are placed evenly between `min_lightness`
+   and `max_lightness`. The shades are ordered from dark to light.
+4. `brightness` (-1.0 to +1.0) moves every shade toward black or white.
+5. Every shade is converted back to `#RRGGBB` in upper case.
+
+The result is deterministic: the same base colour and settings always give
+the same shades. The generated HEX values are rounded to 8-bit channels, so a
+shade colour read back can differ from the floating-point HSL value by less
+than one RGB step.
+
+```python
+from app.themes import (
+    adjust_brightness,
+    adjust_saturation,
+    generate_palette,
+    generate_shades,
+    get_palette_preview_data,
+    suggest_semantic_colors,
+)
+
+palette = generate_palette(
+    "#1D4ED8",
+    shade_count=9,          # 2 to 32, default 9
+    min_lightness=0.06,     # default 0.06, must be below max_lightness
+    max_lightness=0.96,     # default 0.96
+    saturation=1.0,         # 0.0 to 2.0, default 1.0
+    brightness=0.0,         # -1.0 to +1.0, default 0.0
+)
+palette.shades              # tuple of HEX colours, darkest first
+palette.darkest, palette.lightest, palette.middle
+palette.to_dict()           # plain data for logs, previews or JSON
+
+generate_shades("#1D4ED8", shade_count=5)       # tuple with 5 HEX colours
+generate_shades((29, 78, 216), shade_count=5)  # RGB input works too
+
+adjust_saturation("#FF0000", 0.5)   # "#BF4040": less saturated, same hue/lightness
+adjust_saturation("#FF0000", 0.0)   # "#808080": grey
+adjust_saturation("#FF0000", 2.0)   # "#FF0000": clamped at full saturation
+adjust_brightness("#808080", 0.5)   # "#C0C0C0": lighter
+adjust_brightness("#808080", -0.5)  # "#404040": darker
+
+swatches = get_palette_preview_data(palette)
+# each entry: index, hex, rgb, hue, saturation, lightness, is_light, is_dark
+
+mapping = suggest_semantic_colors(palette, appearance="dark")  # 14 tokens
+```
+
+- `Palette` is a read-only object with `base_color`, `shades`, `shade_count`,
+  `darkest`, `lightest`, `middle`, `min_lightness`, `max_lightness`,
+  `saturation`, `brightness` and `to_dict()`. It supports `len()`, iteration
+  and indexing.
+- `color_to_hsl()` and `hsl_to_hex()` expose the HSL conversion. Hue is in
+  degrees; saturation and lightness are from 0.0 to 1.0.
+- `get_palette_preview_data()` accepts a `Palette` or a base colour with the
+  `generate_palette()` settings. `suggest_semantic_colors()` maps the shades
+  to all 14 tokens in the stable token order. `appearance` is `"dark"`,
+  `"light"` or `"auto"`; with `"auto"` the appearance is dark when the base
+  colour has a lightness below 0.5 and light otherwise. The mapping uses
+  fixed shade positions, so any shade count works.
+- `normalize_color()` in `app.themes.colors` turns HEX or RGB input into
+  `#RRGGBB`. `hex_to_rgb()`, `rgb_to_hex()`, `parse_color()` and the other
+  Version 1.0-C colour functions are unchanged.
+- Invalid colours raise `ColorError`. Invalid palette settings raise
+  `PaletteError`, which is both a `ThemeError` and a `ValueError`, with a
+  readable message such as "The shade count must be from 2 to 32." Background
+  colours, CSS colour names, alpha channels and palette settings outside the
+  ranges above are refused. No value is corrected silently.
+
+### ThemeCustomizer API
+
+`ThemeCustomizer` holds one editing session. Create several customizer
+objects to edit several themes side by side; sessions share only the
+`ThemeManager` and the `ThemeStore`. Unsaved changes live only in the
+customizer object. `ThemeManager`, the `theme` selection in `settings.json`
+and the theme files do not change until `save_theme()` is called.
+
+```python
+from app.themes import ThemeCustomizer
+
+customizer = ThemeCustomizer(themes)   # themes: a loaded ThemeManager
+```
+
+The constructor accepts `manager` (optional `ThemeManager`), `theme_store`
+(optional `ThemeStore`; the manager's store is used when it is not given) and
+`clock` (optional function that returns a `datetime`; tests inject a fixed
+clock for the metadata timestamps). Without a manager and without a store,
+themes can be edited in memory but cannot be saved.
+
+| Method | Purpose |
+| --- | --- |
+| `start_new_theme(*, theme_id=None, name=None, description=None, template=None, base_color=None)` | Start a new unsaved custom theme. With `template` (a `Theme`, a built-in id, a legacy alias or a custom theme id) the colours, description and default name come from that theme. Without a template a monochromatic palette is generated from `base_color` (default `#1D4ED8`, dark appearance). If `theme_id` is omitted an unused id such as `custom-theme`, `dark-custom` or `pure-black-custom` is chosen. |
+| `load_for_editing(theme_id)` | Load a theme into the session. A built-in theme starts a new custom copy with a new id (for example `pure-black-custom`) and `template_id`; the built-in original is never edited. A custom theme is edited in place, keeps its metadata and timestamps, and stays unchanged on disk until `save_theme()`. |
+| `set_base_color(color)` | Store a base colour (HEX or RGB) for palette generation. Returns `#RRGGBB`. It does not change theme colours. |
+| `generate_palette(*, shade_count=9, min_lightness=0.06, max_lightness=0.96, saturation=1.0, brightness=0.0)` | Generate and store a palette from the base colour. Returns the `Palette`. It does not change theme colours. |
+| `apply_palette(palette=None, *, mapping=None, appearance="auto")` | Assign palette shades to tokens with `suggest_semantic_colors()` or with an explicit token-to-colour `mapping`. Returns all 14 current colours. |
+| `set_token(token, color)` | Change one semantic colour (HEX or RGB). Returns `#RRGGBB`. The preview updates at once. |
+| `set_tokens(mapping)` | Change several colours. All entries are validated first, so an error changes nothing. Returns all 14 current colours. |
+| `set_token_channel(token, channel, value)` | Change one RGB channel (`"red"`, `"green"`, `"blue"` or 0, 1, 2; value 0-255) and return the new HEX colour. |
+| `get_token(token)`, `get_token_rgb(token)` | Read one current colour as HEX or as `(red, green, blue)`. |
+| `set_name(name)`, `set_description(text)` | Change the display name (1-80 characters) or description (up to 500 characters). Invalid values leave the old value. |
+| `set_theme_id(theme_id)` | Change the id of a new, unsaved theme. Saved themes keep their id while edited; use `rename_theme()` for a saved theme. |
+| `reset_token(token)` | Reset one colour to the template colour of the session. |
+| `reset_theme()` | Reset colours, name, description, base colour and palette to the state in which the session started (the template snapshot). |
+| `cancel_editing()` | Close the session and discard all unsaved changes. Saved themes stay as they are. |
+| `get_current_theme()` | Return the current validated, immutable `Theme` for the session, saved or not. |
+| `get_preview_data()` | Return a `ThemePreview` for the unsaved state. |
+| `get_contrast_report(*, threshold=4.5)` | Return the WCAG `ContrastReport` for the unsaved colours. |
+| `save_theme()` | Save a new theme or update the edited custom theme in the user theme folder. Returns the saved `Theme`. |
+| `rename_theme(theme_id, new_name, *, new_id=None)` | Rename a saved custom theme and optionally change its identifier. |
+| `duplicate_theme(theme_id, *, new_id=None, new_name=None)` | Save a copy of any theme (built-in or custom) as a new custom theme. |
+| `delete_theme(theme_id)` | Delete a saved custom theme file. Built-in themes are refused. |
+| `list_custom_themes()` | Return the saved custom themes sorted by name and id. |
+| `load_custom_theme(theme_id)` | Return one saved custom theme. |
+| `import_theme(source, *, new_id=None, new_name=None, overwrite=False)` | Validate and save a theme from a JSON file or a mapping. |
+| `export_theme(theme_id, destination, *, overwrite=False)` | Write any theme as a JSON file and return the written path. |
+
+Properties: `manager`, `theme_store`, `is_editing`, `theme_id`, `name`,
+`description`, `template_id`, `base_color`, `palette`, `has_unsaved_changes`
+and `contrast_warnings`. Errors that depend on the session state raise
+`ThemeCustomizerError`; all customizer errors are `ThemeError` subclasses.
+
+#### Preview data
+
+`get_preview_data()` builds a new `ThemePreview` on every call, so it always
+shows the current unsaved state. It works before any save and never changes a
+colour. The preview contains:
+
+- `colors`: all 14 semantic tokens as token name to `#RRGGBB` (read-only).
+- `rgb`: the same tokens as `(red, green, blue)`.
+- `regions`: ready-to-use colours for common interface parts: `background`,
+  `sidebar`, `surface`, `surface_hover`, `card` and `panel` (both the surface
+  colour), `button` and `button_background` (the button colour), `button_text`,
+  `text_primary`, `text_secondary`, `border`, `primary`, `secondary`,
+  `success`, `warning` and `error`.
+- `contrast` (the `ContrastReport`) and `warnings` (the readable contrast
+  warnings), `has_unsaved_changes`, `is_new`, `base_color`, `palette` and
+  `template_id`.
+- `to_dict()` returns plain JSON-compatible data, including every checked
+  contrast pair.
+
+#### Built-in theme protection
+
+Light, Dark and Pure Black Mode are protected in every operation:
+
+- `load_for_editing()` on a built-in theme starts a custom copy with a
+  different id and `built_in=False`. The original object, its id and its
+  colours never change.
+- `start_new_theme(theme_id=...)` refuses `light`, `dark`, `pure-black`,
+  `default-light` and `default-dark` with `ProtectedThemeError`.
+- `set_theme_id()`, `rename_theme()`, `duplicate_theme(new_id=...)` and
+  `import_theme()` refuse reserved identifiers with `ProtectedThemeError`.
+- `delete_theme()`, `rename_theme()` and `duplicate_theme()` cannot change a
+  built-in theme. `ThemeStore.save_theme()` refuses a theme that is marked
+  `built_in=True` or uses a reserved identifier.
+- The pure black colours stay exactly `#000000` for `background`, `sidebar`
+  and `surface`, `#1A1A1A` for `surface_hover`, `#FFFFFF` for `text_primary`,
+  `primary` and `button`, `#B3B3B3` for `text_secondary` and `secondary`,
+  `#000000` for `button_text`, `#333333` for `border`, `#4ADE80` for `success`,
+  `#FBBF24` for `warning` and `#F87171` for `error`.
+
+#### Contrast and accessibility
+
+Every preview and `get_contrast_report()` call runs the existing WCAG 2.x
+checker on the current colours: 21 foreground/background pairs, WCAG AA normal
+text target 4.5:1 by default. Failing pairs list the foreground and background
+token names in readable warnings, for example:
+
+```text
+Theme 'ocean': text_primary on background has contrast 1.00:1, below 4.5:1 (WCAG AA normal text).
+```
+
+Low contrast never blocks editing. Colours that the user selects are kept
+exactly as chosen; they are never changed silently. `threshold` can be passed
+to `get_contrast_report()` for a stricter or looser check; a threshold of 0 or
+less raises `ValueError`. Correct contrast pairs do not produce warnings.
+
+### Custom theme persistence
+
+Saved custom themes are JSON files in the existing user theme folder:
+
+- Windows: `%APPDATA%\MediaHub\themes\<theme-id>.json`
+- Linux: `~/.config/MediaHub/themes/<theme-id>.json`
+- macOS: `~/Library/Application Support/MediaHub/themes/<theme-id>.json`
+- Portable mode and tests: `<MEDIAHUB_HOME>/config/themes/<theme-id>.json`
+
+The format version stays `1`, and `Theme.to_dict()` keeps unknown metadata
+fields. Version 1.0-D adds these metadata fields to saved custom themes:
+
+| Field | Meaning |
+| --- | --- |
+| `created_at` | ISO 8601 UTC time when the theme was first saved or created in the session |
+| `modified_at` | ISO 8601 UTC time of the last save |
+| `template_id` | Identifier of the theme used as template or source, when there is one |
+
+`built_in` is `false` for every custom theme (the user-created status).
+Unknown fields from a file (for example `author`) are kept in `metadata` and
+written back. `Theme` objects and built-in theme files do not change.
+
+Safety rules of `ThemeStore` and `ThemeCustomizer`:
+
+- A new custom theme never replaces an existing file unless `overwrite=True`
+  is passed to the low-level store or import call. `save_theme()` for a new
+  session is an insert; an existing custom theme is updated only through its
+  own editing session or an explicit `overwrite=True` import.
+- Theme ids are lowercase letters, numbers, `-` and `_`, start with a letter
+  or number and have at most 64 characters. Duplicate ids are refused
+  (`ThemeExistsError`); duplicate display names are allowed.
+- Files are written atomically: JSON goes to `<name>.json.tmp` and then
+  replaces the target in one step. A failed write removes the temporary file,
+  keeps the old target file unchanged and raises `ThemeStorageError` with the
+  reason (for example a permission error).
+- A failed save leaves the editing session and the old file as they were.
+- `rename_theme()` with a new id writes the new file and then removes the old
+  file. If removing the old file fails, the new file is removed again and
+  `ThemeStorageError` is raised.
+- `delete_theme()` and `rename_theme()` refuse missing custom themes
+  (`ThemeNotFoundError`) and built-in themes (`ProtectedThemeError`).
+- When an older Version 1.0-C file has a different file name (for example
+  `my-blue.json` with `"id": "ocean"`), the store finds it by the identifier
+  in the file. Saving or renaming the theme writes the standard
+  `<id>.json` file and removes the old file, so the theme is not loaded twice.
+- Version 1.0-C files without `created_at`, `modified_at` and `template_id`
+  still load. When they are saved, the missing timestamps are added and
+  unknown fields are kept. The Version 1.0-C loading tests still pass.
+- A deleted theme that is open in an editing session turns that session into
+  a new, unsaved theme with the same colours, so work is not lost silently.
+- `ThemeManager` is updated after save, rename, duplicate, import and delete
+  when the customizer and the manager use the same theme folder (the normal
+  setup).
+
+Errors: `ThemeStorageError` (read, write, delete or JSON problems),
+`ThemeNotFoundError`, `ThemeExistsError` and `ProtectedThemeError` are all
+subclasses of `ThemeError`.
+
+### Import and export
+
+`export_theme(theme_id, destination)` writes the theme in the same JSON format
+as a theme file:
+
+```json
+{
+  "format_version": 1,
+  "id": "ocean",
+  "name": "Ocean",
+  "description": "My blue theme",
+  "category": "custom",
+  "built_in": false,
+  "colors": {
+    "background": "#040A1B",
+    "sidebar": "#0A1C4E",
+    "surface": "#112E80",
+    "surface_hover": "#1841B3",
+    "primary": "#60A5FA",
+    "secondary": "#88A3EF",
+    "button": "#557CE8",
+    "button_text": "#040A1B",
+    "border": "#3B5BBF",
+    "text_primary": "#EDF1FD",
+    "text_secondary": "#88A3EF",
+    "success": "#88A3EF",
+    "warning": "#BACAF6",
+    "error": "#88A3EF"
+  },
+  "created_at": "2026-01-02T03:04:05+00:00",
+  "modified_at": "2026-01-02T03:04:05+00:00"
+}
+```
+
+- All 14 colour tokens, `format_version`, `id`, `name`, `description`,
+  `category` and `built_in` are required (the reader accepts omitted
+  `description`, `category`, `built_in` and `format_version` as before).
+  Unknown top-level fields are kept.
+- `destination` is a file path, or an existing folder where
+  `<theme-id>.json` is written. Parent folders are created. An existing file
+  is replaced only with `overwrite=True` (`ThemeExistsError` otherwise).
+- `import_theme(source, new_id=None, new_name=None, overwrite=False)` accepts a
+  JSON file path or a mapping. It validates the data with the same rules as
+  every theme, preserves unknown metadata and the original `created_at`, and
+  sets `modified_at` to now. It refuses built-in-flagged themes and reserved
+  ids (`ProtectedThemeError`), refuses an existing id unless `overwrite=True`
+  (`ThemeExistsError`), and reports missing files, permission errors and bad
+  JSON as `ThemeStorageError`.
+- Built-in themes can be exported for backup or reference. Their export keeps
+  `"built_in": true`, and `import_theme()` refuses such a file. Use
+  `duplicate_theme()` to start a custom theme from a built-in one.
+- Duplicate display names are allowed on import.
+
+### Example: create, preview, check and save a custom theme
+
+```python
+from app.core.config import ConfigManager
+from app.core.paths import AppPaths
+from app.themes import ThemeCustomizer, ThemeManager
+
+config = ConfigManager(AppPaths.default())
+config.load()
+themes = ThemeManager(config)
+themes.load_themes()
+
+customizer = ThemeCustomizer(themes)
+
+# 1. Start a new custom theme (unsaved).
+customizer.start_new_theme(theme_id="ocean", name="Ocean", description="My blue theme")
+
+# 2. Select a base colour (HEX or RGB).
+customizer.set_base_color("#1D4ED8")          # or (29, 78, 216)
+
+# 3. Generate a monochromatic palette.
+palette = customizer.generate_palette(
+    shade_count=9,
+    min_lightness=0.06,
+    max_lightness=0.96,
+    saturation=0.85,
+    brightness=0.0,
+)
+
+# 4. Assign the generated shades to the semantic tokens.
+customizer.apply_palette(palette, appearance="dark")
+customizer.set_token("primary", "#60A5FA")         # optional single change
+customizer.set_token_channel("border", "blue", 191)  # optional RGB channel change
+
+# 5. Get preview data for the unsaved theme (all 14 tokens and regions).
+preview = customizer.get_preview_data()
+print(preview.name, preview.colors["background"], preview.regions["surface"])
+
+# 6. Get contrast warnings for the unsaved colours.
+report = customizer.get_contrast_report()
+for warning in report.warnings:
+    print(warning)
+
+# 7. Save the theme to <config folder>/themes/ocean.json.
+saved = customizer.save_theme()
+print(saved.id, saved.metadata["created_at"], saved.metadata["modified_at"])
+```
+
+More examples:
+
+```python
+# Start from a protected built-in theme.  The original never changes.
+copy_customizer = ThemeCustomizer(themes)
+copy_customizer.load_for_editing("pure-black")   # id: pure-black-custom
+copy_customizer.set_token("primary", "#93C5FD")
+copy_customizer.save_theme()
+
+# Duplicate, rename, export, import and delete saved custom themes.
+ocean_copy = customizer.duplicate_theme("ocean", new_id="ocean-light", new_name="Ocean Light")
+customizer.rename_theme("ocean-light", "Ocean Sky", new_id="ocean-sky")
+export_path = customizer.export_theme("ocean-sky", "D:/Backups/ocean-sky.json")
+customizer.import_theme(export_path, new_id="ocean-restored")
+customizer.delete_theme("ocean-restored")
+
+# Choose a saved custom theme as the active theme (stored in settings.json).
+themes.set_active_theme("ocean")
+```
+
+### Known limitations of Version 1.0-D
+
+- There is no graphical interface yet: no Theme Customizer window, no colour
+  wheel and no PySide6 style sheet generation. The backend returns ready
+  preview data and colour mappings for the future page.
+- Only monochromatic palettes are generated. Triadic, complementary and
+  analogous harmonies and Adobe Color integration are not part of this
+  version.
+- The palette generator works in HSL with 8-bit sRGB output. It does not
+  manage display colour profiles or wide-gamut colours, and alpha
+  transparency is not supported.
+- Custom themes live in `themes/*.json`. There is no theme bundle, archive
+  import or cloud sync; one file contains one theme.
+- Timestamps are ISO 8601 UTC text and use the system clock; they are not a
+  security or audit feature.
+- `rename_theme()` uses two file operations when the id changes. A crash
+  between saving the new file and removing the old file can leave the old
+  file; the next load reports the duplicate theme with a warning.
+- `ThemeManager` and the customizer must point to the same theme folder for
+  automatic manager refresh through `load_themes()`. With different folders,
+  the manager is updated in memory only.
+- When a saved theme is open in an editing session with unsaved changes,
+  `rename_theme()` refuses to run. Finish or cancel the session first.
+- The example file content in this README is illustrative; colours change
+  with the chosen base colour and settings.
+
+### Theme tests
+
+```powershell
+python -m pytest tests/test_themes.py tests/test_theme_contrast.py tests/test_theme_manager.py tests/test_palette_generator.py tests/test_theme_customizer.py tests/test_theme_persistence.py
+```
+
+Version 1.0-D adds 186 tests: palette and HSL behaviour, customizer editing,
+RGB channel editing, resets, cancellation, preview data, contrast warnings,
+built-in protection, save and update, rename, duplicate, delete, import,
+export, permission and write failures, duplicate ids and names, persistence
+after restart, and Version 1.0-C file compatibility. All tests use temporary
+folders, temporary configurations and a fixed test clock; they never touch
+the real user settings, database or theme folder.
+
+### Deferred to later stages
+
+- Version 1.0-E: desktop shell, seven main tabs, pages and Settings.
+- Version 1.0-F: Theme Customizer interface with the colour wheel, live
+  preview widgets, saving, importing and exporting through the backend from
+  this version, and PySide6 style sheet generation.
+- Version 1.0-G: system tray foundation.
+- Version 1.0-H: packaging and the Version 1.0 handoff.
 
 ## Database
 
@@ -539,7 +965,8 @@ MediaHub/
         core/               Paths, configuration, logging, errors
         database/           SQLite data layer (Version 1.0-B)
             models/         ORM models
-        themes/             Theme engine and built-in themes (Version 1.0-C)
+        themes/             Theme engine (1.0-C), palette generator and theme
+                            customizer backend (Version 1.0-D)
         ui/                 Desktop shell, pages, widgets, dialogs (from 1.0-E)
         source_manager/     Source registry and detection (Version 1.3)
             adapters/       One module per website
@@ -562,15 +989,25 @@ Website-specific code stays in `source_manager/adapters`.
 python -m pytest
 ```
 
-The suite covers path management for the three operating system layouts,
-configuration loading and repair, saving, logging setup, error types, the entry
-point, database creation and initialization, sessions, schema versions,
-migrations, every model, foreign keys, duplicate rules and persistence after
-reopening. It also covers the theme engine: colour validation and conversion,
-theme definitions and malformed theme data, the built-in themes, the exact
-Pure Black Mode colours, WCAG luminance and contrast calculations, contrast
-warnings, theme listing, lookup and switching, configuration integration and
-persistence across restarts, missing theme fallback and user theme files.
+The suite has 618 tests. It covers path management for the three operating
+system layouts, configuration loading and repair, saving, logging setup, error
+types, the entry point, database creation and initialization, sessions, schema
+versions, migrations, every model, foreign keys, duplicate rules and
+persistence after reopening. It also covers the theme engine: colour validation
+and conversion, theme definitions and malformed theme data, the built-in
+themes, the exact Pure Black Mode colours, WCAG luminance and contrast
+calculations, contrast warnings, theme listing, lookup and switching,
+configuration integration and persistence across restarts, missing theme
+fallback and user theme files. Version 1.0-D adds 186 tests for the
+monochromatic palette generator, the theme customizer editing session, preview
+data, contrast updates, built-in theme protection, custom theme persistence,
+rename, duplicate, delete, import, export, storage failures and Version 1.0-C
+file compatibility.
+
+Version 1.0-D test results (Linux, Python 3.12.3): `618 passed`. The six theme
+test files contain 422 tests and all pass. No Windows test run was performed
+because this build is made on Linux; Windows behaviour (paths, permissions and
+timestamps) is not verified on a Windows machine.
 
 ## Development stages
 
@@ -579,7 +1016,7 @@ persistence across restarts, missing theme fallback and user theme files.
 | 1.0-A | Project skeleton, paths, configuration, logging, errors | Done |
 | 1.0-B | SQLite base: models, session, schema versions | Done |
 | 1.0-C | Theme engine, semantic colours, default themes, Pure Black Mode | Done |
-| 1.0-D | Colour palette generator and theme customizer logic | Planned |
+| 1.0-D | Colour palette generator and theme customizer logic | Done |
 | 1.0-E | Desktop shell, seven tabs, pages, Settings | Planned |
 | 1.0-F | Theme Customizer interface | Planned |
 | 1.0-G | System tray foundation | Planned |

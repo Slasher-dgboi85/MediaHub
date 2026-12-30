@@ -47,13 +47,13 @@ def test_check_creates_user_files_in_mediahub_home(
     saved = json.loads(settings_file.read_text(encoding="utf-8"))
     assert saved["application"]["name"] == "MediaHub"
     output = capsys.readouterr().out
-    assert "theme engine is ready" in output
+    assert "theme customizer backend is ready" in output
     assert "schema version 1" in output
     assert "Active theme: Dark (dark)" in output
     for handler in logging.getLogger().handlers:
         handler.flush()
     log_text = log_file.read_text(encoding="utf-8")
-    assert "development stage 1.0-C" in log_text
+    assert "development stage 1.0-D" in log_text
     assert "Creating a new database schema (version 1)" in log_text
     assert "Active theme: Dark (dark)" in log_text
     assert "Startup check finished successfully" in log_text
@@ -162,6 +162,47 @@ def test_saved_theme_selection_persists_across_starts(
     log_text = log_file.read_text(encoding="utf-8")
     assert "Active theme: Pure Black Mode (pure-black)" in log_text
     assert "Saved theme" not in log_text
+
+
+def test_saved_custom_theme_is_selected_across_starts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from app.core.config import ConfigManager
+    from app.core.paths import AppPaths
+    from app.themes import ThemeCustomizer, ThemeManager
+
+    custom_home = tmp_path / "mediahub-home"
+    monkeypatch.setenv("MEDIAHUB_HOME", str(custom_home))
+    assert main.main(["--check"]) == main.EXIT_OK
+    capsys.readouterr()
+
+    config = ConfigManager(AppPaths.default())
+    config.load()
+    themes = ThemeManager(config)
+    themes.load_themes()
+    customizer = ThemeCustomizer(themes)
+    customizer.start_new_theme(theme_id="ocean", name="Ocean", base_color="#1D4ED8")
+    customizer.set_token("primary", "#55AAFF")
+    saved = customizer.save_theme()
+    themes.set_active_theme("ocean")
+    assert saved.id == "ocean"
+
+    assert main.main(["--check"]) == main.EXIT_OK
+
+    output = capsys.readouterr().out
+    assert "Active theme: Ocean (ocean)" in output
+    log_file = custom_home / "logs" / "mediahub.log"
+    for handler in logging.getLogger().handlers:
+        handler.flush()
+    log_text = log_file.read_text(encoding="utf-8")
+    assert "Active theme: Ocean (ocean)" in log_text
+    assert "Saved theme" not in log_text
+    theme_file = custom_home / "config" / "themes" / "ocean.json"
+    assert theme_file.is_file()
+    theme_data = json.loads(theme_file.read_text(encoding="utf-8"))
+    assert theme_data["colors"]["primary"] == "#55AAFF"
 
 
 def test_missing_saved_theme_falls_back_and_logs_a_warning(

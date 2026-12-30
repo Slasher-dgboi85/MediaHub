@@ -43,7 +43,7 @@ from app.themes.definition import (
     ThemeValidationError,
     validate_theme,
 )
-from app.themes.storage import ThemeStore
+from app.themes.storage import ProtectedThemeError, ThemeStore
 from app.themes.tokens import REQUIRED_TOKENS, SemanticToken, coerce_token
 
 logger = logging.getLogger(__name__)
@@ -217,6 +217,37 @@ class ThemeManager:
             )
         self._themes[validated.id] = validated
         return validated
+
+    def unregister_theme(self, theme_id: str) -> None:
+        """Remove a user theme from the in-memory list.
+
+        Built-in themes and their aliases cannot be removed.  The method does
+        not touch any theme file; use :class:`~app.themes.customizer.ThemeCustomizer`
+        to delete a saved custom theme.  When the removed theme was active,
+        the default theme becomes active.
+
+        Raises
+        ------
+        ProtectedThemeError
+            When ``theme_id`` is a built-in theme or alias.
+        UnknownThemeError
+            When no theme with that identifier is registered.
+        """
+        canonical = self._resolve_known_id(theme_id)
+        if canonical in self._builtin_ids:
+            raise ProtectedThemeError(
+                f"Built-in theme '{canonical}' cannot be removed."
+            )
+        if canonical not in self._themes:
+            raise UnknownThemeError(
+                f"Theme '{theme_id}' is not available.",
+                details="available themes: " + ", ".join(self.theme_ids()),
+            )
+        del self._themes[canonical]
+        self._store_ids.discard(canonical)
+        if self._active_id == canonical:
+            self._active_id = DEFAULT_THEME_ID
+        logger.info("Removed user theme %s from memory.", canonical)
 
     # -- Listing and lookup ----------------------------------------------
 
