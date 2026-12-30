@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "application": {
+    "name": "MediaHub",
+    "version": "1.0.0a1"
+  },
+  "general": {
+    "language": "en",
+    "confirm_on_exit": false
+  },
+  "appearance": {
+    "theme": "default-dark"
+  },
+  "window": {
+    "width": 1280,
+    "height": 800,
+    "min_width": 960,
+    "min_height": 600,
+    "start_maximized": false,
+    "remember_geometry": true
+  },
+  "startup": {
+    "launch_at_login": false,
+    "start_minimized_to_tray": false,
+    "restore_last_page": true,
+    "last_page": "home"
+  },
+  "tray": {
+    "enabled": true,
+    "minimize_to_tray": true,
+    "close_to_tray_when_active": true,
+    "show_notifications": true
+  },
+  "storage": {
+    "data_dir": null,
+    "cache_dir": null,
+    "logs_dir": null,
+    "database_filename": "mediahub.db"
+  },
+  "logging": {
+    "level": "INFO",
+    "max_bytes": 1048576,
+    "backup_count": 3
+  }
+}

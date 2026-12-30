@@ -1,0 +1,4 @@
+# Development and test requirements.  Includes the runtime requirements.
+-r requirements.txt
+
+pytest>=8.0

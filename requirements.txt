@@ -1,0 +1,14 @@
+# MediaHub runtime requirements.
+#
+# Version 1.0-A (project foundation) uses only the Python standard library at
+# runtime, so no third-party packages are listed yet.
+#
+# Packages are added in the version that first needs them, for example:
+#   PySide6          - desktop interface (Version 1.0-E)
+#   SQLAlchemy       - database access (Version 1.0-B)
+#   httpx            - web requests (Version 1.2)
+#   beautifulsoup4   - HTML parsing (Version 1.2)
+#   python-vlc       - video playback (Version 1.6)
+#   pyinstaller      - Windows packaging (Version 2.0)
+#
+# For tests and development tools, install requirements-dev.txt instead.
