@@ -47,13 +47,15 @@ def test_check_creates_user_files_in_mediahub_home(
     saved = json.loads(settings_file.read_text(encoding="utf-8"))
     assert saved["application"]["name"] == "MediaHub"
     output = capsys.readouterr().out
-    assert "foundation is ready" in output
+    assert "theme engine is ready" in output
     assert "schema version 1" in output
+    assert "Active theme: Dark (dark)" in output
     for handler in logging.getLogger().handlers:
         handler.flush()
     log_text = log_file.read_text(encoding="utf-8")
-    assert "development stage 1.0-B" in log_text
+    assert "development stage 1.0-C" in log_text
     assert "Creating a new database schema (version 1)" in log_text
+    assert "Active theme: Dark (dark)" in log_text
     assert "Startup check finished successfully" in log_text
 
 
@@ -133,6 +135,59 @@ def test_second_start_keeps_existing_database(
         assert connection.execute("SELECT COUNT(*) FROM titles").fetchone() == (0,)
     finally:
         connection.close()
+
+
+def test_saved_theme_selection_persists_across_starts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    custom_home = tmp_path / "mediahub-home"
+    monkeypatch.setenv("MEDIAHUB_HOME", str(custom_home))
+
+    assert main.main(["--check"]) == main.EXIT_OK
+    capsys.readouterr()
+    settings_file = custom_home / "config" / "settings.json"
+    saved = json.loads(settings_file.read_text(encoding="utf-8"))
+    saved["appearance"]["theme"] = "pure-black"
+    settings_file.write_text(json.dumps(saved, indent=2), encoding="utf-8")
+
+    assert main.main(["--check"]) == main.EXIT_OK
+
+    output = capsys.readouterr().out
+    assert "Active theme: Pure Black Mode (pure-black)" in output
+    log_file = custom_home / "logs" / "mediahub.log"
+    for handler in logging.getLogger().handlers:
+        handler.flush()
+    log_text = log_file.read_text(encoding="utf-8")
+    assert "Active theme: Pure Black Mode (pure-black)" in log_text
+    assert "Saved theme" not in log_text
+
+
+def test_missing_saved_theme_falls_back_and_logs_a_warning(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    custom_home = tmp_path / "mediahub-home"
+    monkeypatch.setenv("MEDIAHUB_HOME", str(custom_home))
+
+    assert main.main(["--check"]) == main.EXIT_OK
+    capsys.readouterr()
+    settings_file = custom_home / "config" / "settings.json"
+    saved = json.loads(settings_file.read_text(encoding="utf-8"))
+    saved["appearance"]["theme"] = "missing-theme"
+    settings_file.write_text(json.dumps(saved, indent=2), encoding="utf-8")
+
+    exit_code = main.main(["--check"])
+
+    assert exit_code == main.EXIT_OK
+    assert "Active theme: Dark (dark)" in capsys.readouterr().out
+    for handler in logging.getLogger().handlers:
+        handler.flush()
+    log_text = (custom_home / "logs" / "mediahub.log").read_text(encoding="utf-8")
+    assert "Saved theme 'missing-theme' is not available" in log_text
+    assert json.loads(settings_file.read_text(encoding="utf-8"))["appearance"]["theme"] == "missing-theme"
 
 
 def test_startup_error_is_reported_when_user_folder_cannot_be_created(

@@ -40,6 +40,14 @@ MODULES = [
     "app.database.models.settings",
     "app.database.models.source",
     "app.database.models.title",
+    "app.themes",
+    "app.themes.colors",
+    "app.themes.contrast",
+    "app.themes.defaults",
+    "app.themes.definition",
+    "app.themes.manager",
+    "app.themes.storage",
+    "app.themes.tokens",
     "main",
 ]
 

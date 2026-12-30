@@ -1,9 +1,11 @@
 """MediaHub entry point.
 
-Current development stage: Version 1.0-B (database foundation).  The
-foundation from Version 1.0-A (paths, configuration, logging, error handling)
-is used to prepare the user folders and log file, and the SQLite database is
-created or upgraded.  The PySide6 desktop shell is added in a later stage.
+Current development stage: Version 1.0-C (theme engine and appearance
+foundation).  The foundation from Version 1.0-A (paths, configuration,
+logging, error handling) prepares the user folders and log file, the SQLite
+database from Version 1.0-B is created or upgraded, and the theme engine loads
+the built-in themes and the saved theme selection.  The PySide6 desktop shell
+is added in a later stage.
 
 Command line options
 --------------------
@@ -21,21 +23,23 @@ import sys
 
 from app import APP_NAME, __version__
 from app.core.config import ConfigManager
-from app.core.errors import ConfigurationError, DatabaseError, install_excepthook
+from app.core.errors import ConfigurationError, DatabaseError, ThemeError, install_excepthook
 from app.core.logging_setup import configure_logging
 from app.core.paths import AppPaths
 from app.database import Database
+from app.themes import ThemeManager
 
 EXIT_OK = 0
 EXIT_STARTUP_ERROR = 1
 
 
-def build_runtime() -> tuple[AppPaths, ConfigManager, Database]:
-    """Prepare folders, configuration, logging and the database.
+def build_runtime() -> tuple[AppPaths, ConfigManager, Database, ThemeManager]:
+    """Prepare folders, configuration, logging, the database and the theme engine.
 
-    Returns the effective user paths, the loaded configuration manager and the
-    ready database.  Raises :class:`ConfigurationError` or :class:`DatabaseError`
-    when MediaHub cannot start.
+    Returns the effective user paths, the loaded configuration manager, the
+    ready database and the theme manager with the active theme selected.
+    Raises :class:`ConfigurationError`, :class:`DatabaseError` or
+    :class:`ThemeError` when MediaHub cannot start.
     """
     base_paths = AppPaths.default()
     try:
@@ -57,10 +61,12 @@ def build_runtime() -> tuple[AppPaths, ConfigManager, Database]:
     database = Database(manager.database_file)
     try:
         database.initialize()
-    except DatabaseError:
+        themes = ThemeManager(manager)
+        themes.load_themes()
+    except (DatabaseError, ThemeError):
         database.close()
         raise
-    return paths, manager, database
+    return paths, manager, database, themes
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -72,8 +78,8 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_OK
 
     try:
-        paths, manager, database = build_runtime()
-    except (ConfigurationError, DatabaseError) as exc:
+        paths, manager, database, themes = build_runtime()
+    except (ConfigurationError, DatabaseError, ThemeError) as exc:
         print(f"{APP_NAME} could not start: {exc}", file=sys.stderr)
         return EXIT_STARTUP_ERROR
 
@@ -82,17 +88,22 @@ def main(argv: list[str] | None = None) -> int:
     install_excepthook(logger)
 
     try:
-        logger.info("%s %s started (development stage 1.0-B: database foundation)", config.application.name, config.application.version)
+        active_theme = themes.get_active_theme()
+        logger.info("%s %s started (development stage 1.0-C: theme engine)", config.application.name, config.application.version)
         logger.info("Settings file: %s", manager.settings_file)
         logger.info("Data folder: %s", paths.data_dir)
         logger.info("Log file: %s", paths.log_file)
         logger.info("Database file: %s (schema version %d)", database.database_file, database.schema_version)
+        logger.info("Active theme: %s (%s)", active_theme.name, active_theme.id)
         for warning in manager.warnings:
             logger.warning("%s", warning)
+        for warning in themes.contrast_warnings:
+            logger.warning("%s", warning)
 
-        print(f"{APP_NAME} {__version__} - Version 1.0-B foundation is ready.")
+        print(f"{APP_NAME} {__version__} - Version 1.0-C theme engine is ready.")
         print(f"Settings file: {manager.settings_file}")
         print(f"Database file: {database.database_file} (schema version {database.schema_version})")
+        print(f"Active theme: {active_theme.name} ({active_theme.id})")
         print("The desktop interface is added in a later development stage. Nothing to open yet.")
 
         if "--check" in args:

@@ -5,17 +5,20 @@ and reading anime, movies, TV series, manga, manhwa and novels in one place.
 It is written in Python. The desktop interface will use PySide6, and personal
 data is stored in a local SQLite database.
 
-> **Current status: Version 1.0-B — Database Foundation.**
-> Version 1.0-A (paths, configuration, logging, error types, package layout) is
-> complete. Version 1.0-B adds the SQLite database layer with SQLAlchemy 2.x.
+> **Current status: Version 1.0-C — Theme Engine and Appearance Foundation.**
+> Version 1.0-A (paths, configuration, logging, error types, package layout) and
+> Version 1.0-B (SQLite database layer with SQLAlchemy 2.x) are complete.
+> Version 1.0-C adds the theme engine, semantic colour tokens, the Light, Dark
+> and Pure Black Mode built-in themes, and WCAG contrast warnings.
 > **The graphical interface does not exist yet.** It is added in a later stage
 > of Version 1.0.
 
 ## What works now
 
 - `main.py` loads the configuration, prepares the user folders, starts the log
-  file, creates or upgrades the database and prints a short status message.
-  It supports `--check` and `--version`.
+  file, creates or upgrades the database, loads the theme engine with the
+  saved theme selection and prints a short status message. It supports
+  `--check` and `--version`.
 - `app.core.paths` finds the application folders and the per-user folders for
   settings, data, cache and logs on Windows, Linux and macOS.
 - `app.core.config` loads the JSON defaults, merges the user's `settings.json`,
@@ -25,14 +28,21 @@ data is stored in a local SQLite database.
 - `app.core.errors` holds the error types and the global exception hook.
 - `app.database` creates the SQLite database, manages sessions and stores the
   models listed under "Database" below.
-- Empty package folders (`themes`, `ui`, `source_manager`, `media`, `tts`,
-  `background`) keep the planned module boundaries. They have no code yet.
+- `app.themes` is the theme engine: semantic colour tokens, colour utilities,
+  theme definitions, WCAG contrast checking, the built-in themes including
+  Pure Black Mode, user theme file loading and `ThemeManager`. See "Theme
+  engine" below.
+- Empty package folders (`ui`, `source_manager`, `media`, `tts`, `background`)
+  keep the planned module boundaries. They have no code yet.
 
 ## Requirements
 
 - Windows 10 or 11 (64-bit) for the desktop application
 - Python 3.11 or 3.12
 - SQLAlchemy 2.x (installed from `requirements.txt`)
+
+The theme engine uses only the Python standard library. Version 1.0-C adds no
+new package.
 
 ## Install and run on Windows
 
@@ -74,6 +84,7 @@ Windows folders:
 | Database | `%LOCALAPPDATA%\MediaHub\mediahub.db` |
 | Logs | `%LOCALAPPDATA%\MediaHub\logs\mediahub.log` |
 | Cache | `%LOCALAPPDATA%\MediaHub\cache` |
+| User theme files (optional) | `%APPDATA%\MediaHub\themes\*.json` |
 
 On Linux the folders are `~/.config/MediaHub`, `~/.local/share/MediaHub` and
 `~/.cache/MediaHub`. On macOS they are under `~/Library/Application Support/MediaHub`
@@ -103,7 +114,7 @@ project.
 | --- | --- |
 | `application` | Application name and version |
 | `general` | Language, confirm-on-exit |
-| `appearance` | Selected theme name (the theme engine arrives in Version 1.0-C) |
+| `appearance` | Selected theme identifier, for example `light`, `dark` or `pure-black` |
 | `window` | Window width, height, minimum size, start maximized, remember geometry |
 | `startup` | Start with Windows, start minimized to tray, restore last page |
 | `tray` | Tray on/off, minimize to tray, close to tray when work is active, notifications |
@@ -131,6 +142,222 @@ Example: use a custom data folder on Windows (note the double backslashes in JSO
   "database_filename": "mediahub.db"
 }
 ```
+
+## Theme engine
+
+Version 1.0-C adds a central theme engine. It is the only place that defines
+colours. Future pages and widgets read colours by semantic token from
+`ThemeManager` and never use their own HEX values. The theme package uses only
+the Python standard library and does not need PySide6 or a display.
+
+### Architecture
+
+```text
+app/themes/
+    __init__.py      Public exports
+    tokens.py        SemanticToken and the required token list
+    colors.py        HEX/RGB validation, normalization and conversion
+    definition.py    Theme object, validation, to_dict() and from_dict()
+    contrast.py      Relative luminance, WCAG contrast ratio, warnings
+    defaults.py      Built-in Light, Dark and Pure Black Mode themes
+    storage.py       Read-only loading of user theme JSON files
+    manager.py       ThemeManager: load, list, select, switch, colours
+```
+
+- A `Theme` is immutable and is checked when it is created. It holds an
+  identifier, a display name, an optional description, a category
+  (`light`, `dark`, `pure_black` or `custom`), the 14 semantic colours, a
+  `built_in` flag, a format version (`format_version = 1`) and optional
+  metadata.
+- `Theme.from_dict()` reads plain data (for example JSON) and
+  `Theme.to_dict()` writes it again. Extra fields that this version does not
+  know are kept in `metadata` and written back, so newer theme data does not
+  lose information.
+- Theme identifiers use lowercase letters, numbers, `-` and `_`, start with a
+  letter or number and have at most 64 characters. Identifiers are
+  case-insensitive and stored in lowercase.
+- Validation rejects missing required tokens, unknown tokens, invalid HEX
+  colours, non-mapping colours, invalid identifiers, names, categories,
+  format versions and metadata. It raises `ThemeValidationError` with a clear
+  message. Missing or bad colours are never replaced by hidden defaults.
+- Built-in themes and user themes use the same `Theme` object and the same
+  validation.
+
+### Semantic colour tokens
+
+Every theme must define all 14 tokens in `SemanticToken` / `REQUIRED_TOKENS`.
+Tokens name a role, not a page or a widget.
+
+| Token | Purpose |
+| --- | --- |
+| `background` | Main application background behind pages |
+| `sidebar` | Navigation sidebar background |
+| `surface` | Cards, panels, dialogs and input backgrounds |
+| `surface_hover` | Background of a surface or item under the pointer |
+| `primary` | Main accent colour for links, focus and highlights |
+| `secondary` | Second accent colour for less important highlights |
+| `button` | Background of primary buttons |
+| `button_text` | Text and icon colour on primary buttons |
+| `border` | Lines around cards, panels, inputs and dividers |
+| `text_primary` | Normal body text and headings |
+| `text_secondary` | Muted text, captions and helper labels |
+| `success` | Positive state and success messages |
+| `warning` | Caution state and warning messages |
+| `error` | Error state and error messages |
+
+### Built-in themes
+
+| Identifier | Name | Category | Appearance |
+| --- | --- | --- | --- |
+| `light` | Light | `light` | Light background `#F5F5F7`, white sidebar and panels, dark text `#1C1C1E`, blue button and primary accent `#2563EB` |
+| `dark` | Dark | `dark` | Dark background `#121212`, sidebar `#1A1A1A`, panels `#1E1E1E`, light text `#F5F5F5`, secondary text `#B3B3B3`, blue accents |
+| `pure-black` | Pure Black Mode | `pure_black` | Black backgrounds and panels, white main text, grey secondary text and grey borders; see below |
+
+The old names `default-light` and `default-dark` are accepted as aliases for
+`light` and `dark`. The bundled default setting `appearance.theme` is
+`default-dark`, so the active theme on a new installation is Dark (`dark`).
+
+### Pure Black Mode
+
+Pure Black Mode is a separate built-in theme, not the dark theme with a
+different background. It has these exact colours:
+
+| Element | Token | Colour |
+| --- | --- | --- |
+| Background | `background` | `#000000` |
+| Sidebar | `sidebar` | `#000000` |
+| Surface/cards | `surface` | `#000000` |
+| Dialogs/panels | `surface` | `#000000` |
+| Main text | `text_primary` | `#FFFFFF` |
+| Secondary text | `text_secondary` | `#B3B3B3` |
+| Borders | `border` | `#333333` |
+
+The other tokens keep the controls usable without colour decoration:
+`surface_hover` is `#1A1A1A` (the only non-black surface, for pointer hover),
+`primary` is `#FFFFFF`, `secondary` is `#B3B3B3`, `button` is `#FFFFFF`,
+`button_text` is `#000000`, and the functional status colours are `success`
+`#4ADE80`, `warning` `#FBBF24` and `error` `#F87171`. There are no gradients
+and no decorative coloured backgrounds.
+
+Switching away from Pure Black Mode does not modify or delete any saved theme.
+The built-in object is unchanged and user theme files are never touched.
+
+### Theme selection and persistence
+
+The selected theme is stored in the existing user `settings.json` under
+`appearance.theme`. The theme engine does not add a second settings file and
+does not use the SQLite database. Theme definitions stay separate from
+application settings.
+
+```python
+from app.themes import ThemeManager
+
+# config_manager.load() has already been called
+themes = ThemeManager(config_manager)
+themes.load_themes()                     # built-ins, user files, saved selection
+themes.set_active_theme("pure-black")    # validated, then saved in settings.json
+
+background = themes.get_color("background")
+text = themes.get_color("text_primary")
+colours = themes.get_colors()            # all 14 tokens as token-name keys
+```
+
+- `ThemeManager` registers the built-in themes. `list_themes()` returns the
+  built-ins in display order, then user themes sorted by name. `get_theme()`
+  returns a theme and accepts the legacy aliases. `is_builtin()` reports
+  whether an identifier is a built-in theme or alias.
+- `load_themes()` reloads user theme files, reads the saved selection and
+  returns the active theme. `main.py` calls it on every start.
+- `set_active_theme()` checks the identifier first. A bad identifier raises
+  `UnknownThemeError` and the active theme does not change. The method saves
+  the canonical theme identifier to `appearance.theme` and keeps every other
+  setting. If the save fails, the active theme does not change. Use
+  `persist=False` to switch without writing the settings file.
+- If the saved theme is not available, MediaHub logs a warning, uses the
+  default theme `dark` and leaves the saved settings unchanged.
+- If the saved value has the wrong type (for example a number), the existing
+  configuration loader repairs the file with a backup as before.
+- A user theme that was selected stays selected after a restart when its file
+  is still in the user theme folder.
+- User theme files are `*.json` files in the `themes` folder inside the user
+  configuration folder. In Version 1.0-C this folder is only read. A bad
+  file is skipped with a warning and never stops MediaHub. Identifiers of
+  built-in themes and their aliases are reserved for built-in use.
+- `ThemeManager.register_theme()` validates and adds one in-memory theme, for
+  example a theme created by the Version 1.0-D palette generator. Built-in
+  identifiers and aliases cannot be registered; a theme cannot be marked as
+  built-in by a user.
+
+### Colour utilities and contrast checking
+
+`app.themes.colors` validates and converts colours:
+
+- `normalize_hex()` returns `#RRGGBB` in upper case and expands the
+  three-digit shorthand (`#abc` becomes `#AABBCC`). A leading `#` is required.
+- `hex_to_rgb()` and `rgb_to_hex()` convert between HEX and `(red, green,
+  blue)` values from 0 to 255.
+- `parse_color()`, `is_valid_hex()` and the constants `RGB` and `ColorInput`
+  support the other modules.
+- Invalid text, a wrong length, a missing `#`, non-HEX characters, a channel
+  outside 0-255 and non-whole-number channels raise `ColorError`. `ColorError`
+  is both a `ThemeError` and a `ValueError`. No value is changed silently.
+
+`app.themes.contrast` calculates WCAG 2.x contrast:
+
+- `relative_luminance()` converts sRGB channels to linear light and returns a
+  value from 0.0 (black) to 1.0 (white).
+- `contrast_ratio()` returns `(lighter + 0.05) / (darker + 0.05)`, from 1.0 to
+  21.0, and accepts HEX text or RGB values.
+- `check_theme_contrast(theme)` checks the pairs in `TEXT_CONTRAST_PAIRS`:
+  normal and secondary text each on `background`, `surface`, `sidebar` and
+  `surface_hover`; button text on the button; the primary accent on
+  `background`, `surface` and `sidebar`; and the three status colours on
+  `background`, `surface` and `sidebar`. That is 21 pairs per theme.
+- The WCAG AA normal-text target is 4.5:1 (`WCAG_AA_NORMAL_TEXT`). Other
+  constants are `WCAG_AA_LARGE_TEXT` (3.0) and `WCAG_AAA_NORMAL_TEXT` (7.0).
+  A different threshold can be passed to the check.
+- The result is a `ContrastReport` with every `ContrastCheck`, the `failures`,
+  `passed`, `has_warnings` and readable `warnings`. A low ratio gives a warning
+  but never prevents a user from selecting a theme.
+- `ThemeManager.get_contrast_report()` returns the report for the active theme
+  or for one named theme, and `ThemeManager.contrast_warnings` returns the
+  active theme warnings for future user interface components. `main.py` logs
+  these warnings at start.
+
+```python
+from app.themes import PURE_BLACK_THEME, check_theme_contrast, contrast_ratio
+
+contrast_ratio("#FFFFFF", "#000000")            # 21.0
+report = check_theme_contrast(PURE_BLACK_THEME)
+report.passed                                   # True
+report.ratio("text_secondary", "background")    # about 10.02
+```
+
+All three built-in themes pass all 21 checked pairs at the 4.5:1 target. For
+Pure Black Mode, `#FFFFFF` on `#000000` is 21.00:1 and `#B3B3B3` on `#000000`
+is 10.02:1. This is a check of these listed pairs only; it is not a claim that
+every possible use of every colour is fully WCAG compliant.
+
+### Theme tests
+
+```powershell
+python -m pytest tests/test_themes.py tests/test_theme_contrast.py tests/test_theme_manager.py
+```
+
+All theme tests use temporary folders and temporary configurations. They never
+touch the real user configuration and do not need a display.
+
+### Deferred to Version 1.0-D
+
+- Monochromatic palette generation and colour-wheel logic.
+- Base-colour selection, saturation and brightness adjustment and coordinated
+  shade generation.
+- Individual colour editing with HEX/RGB input, theme duplication, renaming,
+  deleting and preview.
+- Saving custom themes to the user theme folder (theme files are read-only in
+  Version 1.0-C) and the interactive Theme Customizer.
+- PySide6 style sheet generation and the interface. No user interface exists
+  in Version 1.0-C.
 
 ## Database
 
@@ -312,7 +539,7 @@ MediaHub/
         core/               Paths, configuration, logging, errors
         database/           SQLite data layer (Version 1.0-B)
             models/         ORM models
-        themes/             Theme engine and palettes (Versions 1.0-C, 1.0-D)
+        themes/             Theme engine and built-in themes (Version 1.0-C)
         ui/                 Desktop shell, pages, widgets, dialogs (from 1.0-E)
         source_manager/     Source registry and detection (Version 1.3)
             adapters/       One module per website
@@ -339,7 +566,11 @@ The suite covers path management for the three operating system layouts,
 configuration loading and repair, saving, logging setup, error types, the entry
 point, database creation and initialization, sessions, schema versions,
 migrations, every model, foreign keys, duplicate rules and persistence after
-reopening.
+reopening. It also covers the theme engine: colour validation and conversion,
+theme definitions and malformed theme data, the built-in themes, the exact
+Pure Black Mode colours, WCAG luminance and contrast calculations, contrast
+warnings, theme listing, lookup and switching, configuration integration and
+persistence across restarts, missing theme fallback and user theme files.
 
 ## Development stages
 
@@ -347,7 +578,7 @@ reopening.
 | --- | --- | --- |
 | 1.0-A | Project skeleton, paths, configuration, logging, errors | Done |
 | 1.0-B | SQLite base: models, session, schema versions | Done |
-| 1.0-C | Theme engine, semantic colours, default themes, Pure Black Mode | Planned |
+| 1.0-C | Theme engine, semantic colours, default themes, Pure Black Mode | Done |
 | 1.0-D | Colour palette generator and theme customizer logic | Planned |
 | 1.0-E | Desktop shell, seven tabs, pages, Settings | Planned |
 | 1.0-F | Theme Customizer interface | Planned |
