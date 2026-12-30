@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
-from typing import Iterator
+from types import SimpleNamespace
+from typing import Any, Iterator
 
 import pytest
 from sqlalchemy.orm import Session
@@ -15,6 +17,10 @@ from app.database import Database
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 """Folder that holds ``main.py`` and the ``app`` package."""
+
+# GUI tests use the Qt offscreen platform when the developer did not choose a
+# platform.  This must be set before Qt is imported and never needs a display.
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
 @pytest.fixture(autouse=True)
@@ -80,3 +86,59 @@ def restore_root_logging() -> Iterator[None]:
         if handler not in root.handlers:
             root.addHandler(handler)
     root.setLevel(old_level)
+
+
+@pytest.fixture(scope="session")
+def qapp() -> Iterator[Any]:
+    """One offscreen :class:`QApplication` for all GUI tests."""
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication([])
+    yield app
+    app.processEvents()
+
+
+@pytest.fixture
+def ui_runtime(tmp_path: Path, app_root: Path, qapp: Any) -> Iterator[SimpleNamespace]:
+    """Temporary configuration, theme manager and ThemeApplication for GUI tests."""
+    from app.themes import ThemeManager
+    from app.ui.theme_application import ThemeApplication
+
+    paths = AppPaths.for_user(home=tmp_path / "home", app_root=app_root, platform="linux")
+    manager = ConfigManager(paths)
+    manager.load()
+    themes = ThemeManager(manager)
+    themes.load_themes()
+    theme_application = ThemeApplication(themes, qapp)
+    theme_application.apply()
+    runtime = SimpleNamespace(
+        qapp=qapp,
+        paths=manager.paths,
+        manager=manager,
+        themes=themes,
+        theme_application=theme_application,
+    )
+    yield runtime
+    qapp.setStyleSheet("")
+
+
+@pytest.fixture
+def dispose_window(qapp: Any) -> Iterator[Any]:
+    """Return a helper that closes and deletes a test window immediately.
+
+    Qt keeps closed windows alive until they are deleted.  Deleting each test
+    window keeps the offscreen platform fast and stable across many GUI tests.
+    """
+    from PySide6.QtCore import QCoreApplication, QEvent
+
+    def _dispose(window: Any) -> None:
+        if hasattr(window, "_skip_exit_confirmation"):
+            window._skip_exit_confirmation = True
+        window.close()
+        window.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+        qapp.processEvents()
+
+    return _dispose

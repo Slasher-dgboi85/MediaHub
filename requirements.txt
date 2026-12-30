@@ -4,9 +4,9 @@
 # Version 1.0-B (database) adds SQLAlchemy for SQLite access.
 # Version 1.0-C (theme engine) and Version 1.0-D (palette generator and
 # theme customizer) need only the Python standard library.
+# Version 1.0-E (desktop shell) adds PySide6 for the desktop interface.
 #
 # Packages are added in the version that first needs them, for example:
-#   PySide6          - desktop interface (Version 1.0-E)
 #   httpx            - web requests (Version 1.2)
 #   beautifulsoup4   - HTML parsing (Version 1.2)
 #   python-vlc       - video playback (Version 1.6)
@@ -15,3 +15,4 @@
 # For tests and development tools, install requirements-dev.txt instead.
 
 SQLAlchemy>=2.0,<3.0
+PySide6>=6.6,<7.0

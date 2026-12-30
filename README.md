@@ -2,29 +2,31 @@
 
 MediaHub is a local-first Windows desktop application for discovering, watching
 and reading anime, movies, TV series, manga, manhwa and novels in one place.
-It is written in Python. The desktop interface will use PySide6, and personal
+It is written in Python. The desktop interface uses PySide6, and personal
 data is stored in a local SQLite database.
 
-> **Current status: Version 1.0-D — Palette Generator and Theme Customizer Logic.**
+> **Current status: Version 1.0-E — Desktop Shell, Seven Navigation Tabs,
+> Pages and Settings.**
 > Version 1.0-A (paths, configuration, logging, error types, package layout),
-> Version 1.0-B (SQLite database layer with SQLAlchemy 2.x) and Version 1.0-C
+> Version 1.0-B (SQLite database layer with SQLAlchemy 2.x), Version 1.0-C
 > (theme engine, semantic colour tokens, the Light, Dark and Pure Black Mode
-> built-in themes, WCAG contrast warnings) are complete.
-> Version 1.0-D adds the monochromatic palette generator and the theme
-> customizer backend: colour editing, preview data, contrast reports, and
-> saving, renaming, duplicating, deleting, importing and exporting custom
-> themes.
-> **The graphical interface does not exist yet.** It is added in a later stage
-> of Version 1.0. The palette generator and the theme customizer have no
-> PySide6 window in Version 1.0-D; they are Python logic that the future
-> interface will use.
+> built-in themes, WCAG contrast warnings) and Version 1.0-D (monochromatic
+> palette generator and theme customizer backend) are complete.
+> Version 1.0-E adds the first real desktop interface: the PySide6 main
+> window, the seven primary navigation tabs, the page structures, the Settings
+> window with eleven sections, theme switching through `ThemeManager` and
+> saving through the existing `ConfigManager`.
+> **Content is still empty in this version.** The pages show structure and
+> meaningful empty states. External search, sources, playback, readers, TTS,
+> the Theme Customizer window and the system tray belong to later stages.
 
 ## What works now
 
 - `main.py` loads the configuration, prepares the user folders, starts the log
   file, creates or upgrades the database, loads the theme engine with the
-  saved theme selection and prints a short status message. It supports
-  `--check` and `--version`.
+  saved theme selection, applies the selected theme and opens the PySide6
+  main window. It supports `--check` (no window, no display, no PySide6
+  import) and `--version`.
 - `app.core.paths` finds the application folders and the per-user folders for
   settings, data, cache and logs on Windows, Linux and macOS.
 - `app.core.config` loads the JSON defaults, merges the user's `settings.json`,
@@ -39,17 +41,25 @@ data is stored in a local SQLite database.
   Pure Black Mode, user theme file loading and writing, `ThemeManager`, the
   monochromatic palette generator and `ThemeCustomizer`. See "Theme engine"
   and "Palette generator and theme customizer (Version 1.0-D)" below.
-- Empty package folders (`ui`, `source_manager`, `media`, `tts`, `background`)
-  keep the planned module boundaries. They have no code yet.
+- `app.ui` is the desktop interface (Version 1.0-E): main window, sidebar
+  with seven primary navigation tabs, header, the seven page structures,
+  the Settings window with eleven sections, the central theme style sheet
+  helper and the theme selection controls. See "Desktop shell, pages and
+  Settings (Version 1.0-E)" below.
+- Empty package folders (`source_manager`, `media`, `tts`, `background`) keep
+  the planned module boundaries. They have no code yet.
 
 ## Requirements
 
 - Windows 10 or 11 (64-bit) for the desktop application
 - Python 3.11 or 3.12
 - SQLAlchemy 2.x (installed from `requirements.txt`)
+- PySide6 6.x, `PySide6>=6.6,<7.0` (installed from `requirements.txt`) for the
+  desktop interface (Version 1.0-E)
 
 The theme engine, the palette generator and the theme customizer use only the
-Python standard library. Versions 1.0-C and 1.0-D add no new package.
+Python standard library. Versions 1.0-C and 1.0-D add no new package; Version
+1.0-E adds PySide6.
 
 ## Install and run on Windows
 
@@ -63,17 +73,22 @@ py -3.12 -m venv .venv
 # Install runtime and test packages
 pip install -r requirements-dev.txt
 
-# Start MediaHub (creates folders, settings, log and database on first start)
+# Start MediaHub (opens the desktop window; creates folders, settings, log
+# and database on first start)
 python main.py
 
-# Start, check the setup and exit
+# Start, check the setup and exit (no window and no display needed)
 python main.py --check
 
 # Print the version
 python main.py --version
 
-# Run all tests
+# Run all tests (GUI tests use the Qt offscreen platform when no display is set)
 python -m pytest
+
+# Run only the GUI tests with the offscreen platform explicitly
+$env:QT_QPA_PLATFORM = "offscreen"
+python -m pytest tests/test_ui_shell.py tests/test_ui_pages.py tests/test_ui_settings.py tests/test_ui_themes.py tests/test_ui_startup.py
 ```
 
 If PowerShell blocks the activation script, use
@@ -738,9 +753,10 @@ themes.set_active_theme("ocean")
 
 ### Known limitations of Version 1.0-D
 
-- There is no graphical interface yet: no Theme Customizer window, no colour
-  wheel and no PySide6 style sheet generation. The backend returns ready
-  preview data and colour mappings for the future page.
+- There is no Theme Customizer window yet: no colour wheel and no customizer
+  page in Settings. The backend returns ready preview data and colour
+  mappings for the future page (Version 1.0-F). The general theme style sheet
+  helper from Version 1.0-E is in `app/ui/theme_application.py`.
 - Only monochromatic palettes are generated. Triadic, complementary and
   analogous harmonies and Adobe Color integration are not part of this
   version.
@@ -778,12 +794,272 @@ the real user settings, database or theme folder.
 
 ### Deferred to later stages
 
-- Version 1.0-E: desktop shell, seven main tabs, pages and Settings.
+- Version 1.0-E (done): desktop shell, seven main tabs, pages and Settings.
 - Version 1.0-F: Theme Customizer interface with the colour wheel, live
   preview widgets, saving, importing and exporting through the backend from
-  this version, and PySide6 style sheet generation.
+  this version, and a Theme Customizer page inside Settings.
 - Version 1.0-G: system tray foundation.
 - Version 1.0-H: packaging and the Version 1.0 handoff.
+
+## Desktop shell, pages and Settings (Version 1.0-E)
+
+Version 1.0-E adds the first graphical MediaHub interface with PySide6. The
+application now starts into a real desktop window. All pages show structure
+and meaningful empty states; no media data is invented and no source is
+contacted.
+
+### How to launch MediaHub
+
+```powershell
+python main.py            # opens the desktop window
+python main.py --check    # checks the setup and exits, no window, no display
+python main.py --version  # prints the version and exits
+```
+
+`--check` never imports PySide6 and never creates a `QApplication`, so it
+works on a server or in a terminal without a display. When PySide6 is not
+installed, normal startup prints a readable message that tells you to run
+`pip install -r requirements.txt` and exits with code 1. The database is also
+closed cleanly in that case.
+
+### Desktop architecture
+
+```text
+app/ui/
+    __init__.py            Public exports
+    main_window.py         MainWindow: sidebar, header, stacked pages, shortcuts
+    navigation.py          PRIMARY_NAV_ITEMS and the sidebar widgets
+    theme_application.py   build_stylesheet() and ThemeApplication (QSS from tokens)
+    pages/
+        base.py            BasePage, PageHeader, SectionCard, ChipBar,
+                           SearchEntry, GenrePlaceholder, ResultsArea, NoticeBanner
+        home_page.py       HomePage
+        discover_page.py   DiscoverPage
+        anime_page.py      AnimePage
+        movie_page.py      MoviePage
+        tv_series_page.py  TvSeriesPage
+        manga_page.py      MangaPage
+        novels_page.py     NovelsPage
+    settings/
+        __init__.py
+        settings_window.py       SettingsWindow with eleven sections
+        settings_navigation.py   category list and section ids/labels
+        pages/
+            base.py                  SettingsPage and PlaceholderSettingsPage
+            general_page.py          GeneralPage
+            appearance_page.py       AppearancePage
+            sources_page.py          SourcesPage
+            playback_page.py         PlaybackPage
+            reading_page.py          ReadingPage
+            tts_page.py              TtsPage
+            smart_preload_page.py    SmartPreloadPage
+            background_page.py       BackgroundPage
+            storage_page.py          StoragePage
+            library_page.py          LibraryPage
+            advanced_page.py         AdvancedPage
+```
+
+- `MainWindow` reads its size (`window.width`, `window.height`), minimum size
+  (`window.min_width`, `window.min_height`) and `window.start_maximized` from
+  the loaded configuration. The window is resizable and the pages scroll when
+  the window is small. An application icon from `assets/icons` is used when an
+  icon file exists (no icon file is bundled yet).
+- The header shows the current page title, a disabled search placeholder, a
+  Settings button and an empty slot for future profile/status controls.
+- The sidebar shows the MediaHub brand, the seven navigation items and a
+  Settings button at the bottom. `Alt+1` to `Alt+7` switch pages and `Ctrl+,`
+  opens Settings.
+- When `startup.restore_last_page` is true, the last open page is restored at
+  startup and saved again when the window closes. When
+  `general.confirm_on_exit` is true, closing the window asks for confirmation.
+- Normal startup prepares paths, loads `ConfigManager`, initializes the
+database, loads `ThemeManager`, creates the `QApplication`, applies the active
+theme style sheet, shows `MainWindow` and runs the Qt event loop. The database
+is closed in a `finally` block after the event loop ends or a startup error
+occurs.
+
+### Seven primary navigation tabs
+
+MediaHub has exactly seven primary navigation items, in this order:
+
+| # | Label | Page identifier | Page class |
+| --- | --- | --- | --- |
+| 1 | Home | `home` | `HomePage` |
+| 2 | Discover | `discover` | `DiscoverPage` |
+| 3 | Anime | `anime` | `AnimePage` |
+| 4 | Movie | `movie` | `MoviePage` |
+| 5 | TV Series | `tv-series` | `TvSeriesPage` |
+| 6 | Manga / Manhwa | `manga` | `MangaPage` |
+| 7 | Novels | `novels` | `NovelsPage` |
+
+The labels come from `app.ui.navigation.PRIMARY_NAV_ITEMS` and are used
+unchanged in the sidebar, the header and the window title (`MediaHub - Home`).
+The selected item has a distinct checked state. Settings is **not** an eighth
+navigation item: Settings and Source Manager are no primary tabs. Settings
+opens in its own window.
+
+### Pages and what is a placeholder
+
+| Page | Implemented in 1.0-E | Placeholders (clearly marked) |
+| --- | --- | --- |
+| Home | 15 section cards with meaningful empty states: Continue Watching / Reading, Recently Watched / Read, Watchlist / Reading List, Favourites, Most Watched Today / This Week / This Month, Trending Anime / Movies / TV Series / Manga / Manhwa / Novels, Recently Added, Upcoming Releases, Background Task Status | All content (no library or statistics data yet) |
+| Discover | Search field layout, content category list, genre area, results area with empty search state | Search field and Search button are disabled; category, year, language, rating, popularity, ongoing/completed and source controls are disabled and marked as planned |
+| Anime | Section chips: All Anime, Latest, Most Popular, Highest Rated, Recently Updated, Ongoing, Completed. Selecting a chip updates the results empty state | Search and listings |
+| Movie | Section chips: All Movies, Latest, Most Popular, Highest Rated, Recently Added; genre area | Search, genres and listings |
+| TV Series | Section chips: All Series, Latest, Most Popular, Highest Rated, Recently Updated, Ongoing, Completed; genre area | Search, genres and listings |
+| Manga / Manhwa | Section chips: All, Latest, Most Popular, Highest Rated, Recently Updated, Ongoing, Completed; genre area; note about the future reader | Search, genres, listings and the reader |
+| Novels | Section chips: All Novels, Latest, Most Popular, Highest Rated, Recently Updated, Ongoing, Completed; genre area; note about the future reader and narration | Search, genres, listings, the reader and TTS |
+
+Empty states never contain invented titles, ratings or popularity values. The
+section chips are working controls: they change the selected section and the
+empty-state text. Disabled controls have a tooltip and a visible note that the
+function arrives in a later version.
+
+### Settings window
+
+Settings opens from the sidebar button, the header button or `Ctrl+,` and is
+docked as a separate non-modal window (`MediaHub - Settings`) with a category
+list on the left and one page per section on the right. The eleven sections
+are:
+
+1. **General** - application language (English in this version, others
+   planned), confirm on exit, restore last page, last saved page. Starting at
+   login and starting minimized to the tray are shown disabled.
+2. **Appearance** - active theme display, Light, Dark and Pure Black Mode radio
+   buttons, WCAG contrast summary, note that custom themes arrive in 1.0-F.
+3. **Sources** - explanation that Source Manager is planned for a later stage;
+   planned options are disabled.
+4. **Playback** - planned video player preferences, disabled.
+5. **Reading** - planned manga/novel reader preferences, disabled.
+6. **TTS** - planned narration preferences, disabled.
+7. **Smart Preload** - planned preload preferences, disabled.
+8. **Background** - planned tray and background preferences, disabled.
+9. **Storage** - read-only Configuration, Data, Cache, Logs and Database
+   locations taken from `AppPaths` (and `MEDIAHUB_HOME` when set).
+10. **Library** - planned library preferences, disabled.
+11. **Advanced** - application version, package version, development stage,
+    Python, PySide6 and Qt versions, Qt platform, database schema version,
+    settings file and database file. No credentials or secrets are shown.
+
+Every section has its own page widget. Planned options are disabled check
+boxes with a "planned for a later version" status line; they do not pretend to
+work.
+
+### ConfigManager integration
+
+- Settings pages load current values from `ConfigManager.config` and save one
+  change at a time with `ConfigManager.save()` after replacing only the
+  affected field. Unknown options in the user file stay ignored, and unrelated
+  settings are not overwritten.
+- General saves `general.language`, `general.confirm_on_exit` and
+  `startup.restore_last_page`. Appearance saves `appearance.theme` through
+  `ThemeManager` (see below).
+- A failed save shows "Could not save settings: ..." below the page content in
+  the error colour, and the control returns to the saved value.
+- No second settings system and no new configuration schema were introduced.
+
+### ThemeManager integration
+
+- `ThemeApplication` (in `app/ui/theme_application.py`) builds the Qt style
+  sheet from the 14 semantic colour tokens of the active theme with
+  `build_stylesheet()`. All 14 tokens are used in the style sheet. Page and
+  settings modules contain no colour values; a test scans them for HEX
+  colours.
+- `ThemeApplication.set_theme(theme_id)` calls
+  `ThemeManager.set_active_theme(theme_id)`, which validates the theme and
+  saves the selection in `settings.json`. Then the style sheet is applied to
+  the running `QApplication`, so the visible interface changes at once. A
+  `theme_changed` signal reports the new theme identifier.
+- Light, Dark and Pure Black Mode all apply. Pure Black Mode keeps its exact
+  colours (`#000000` background, sidebar and surface, `#FFFFFF` main text,
+  `#B3B3B3` secondary text, `#333333` borders). Switching away from it does
+  not change any theme file.
+- The selected theme persists after restart through the existing
+  configuration. A custom theme selected in 1.0-D stays selected and is shown
+  as the active theme (no built-in radio button is checked then).
+- The palette generator, the customizer backend and the theme definitions are
+  unchanged.
+
+### Working features and placeholders
+
+Working in Version 1.0-E:
+
+- Launching the desktop window and closing it cleanly.
+- Seven primary navigation tabs with working page switching and shortcuts.
+- Sidebar Settings access and the separate Settings window with 11 sections.
+- Section chips on Anime, Movie, TV Series, Manga / Manhwa and Novels that
+  change the selected section and the empty-state text.
+- General, startup and appearance settings saved through `ConfigManager`.
+- Light, Dark and Pure Black Mode switching through `ThemeManager`, with
+  immediate restyling and persistence.
+- Storage and Advanced information pages.
+- `--version` and `--check` (no Qt, no display).
+
+Placeholders (not functional yet, shown disabled or as information):
+
+- All media content, search, filters, genres and result lists.
+- Source Manager, playback, reading, TTS, Smart Preload, tray/background,
+  library management and Theme Customizer pages.
+- Header search and header profile/status controls (only empty slots).
+
+### GUI tests
+
+GUI tests run with the Qt offscreen platform and need no physical display.
+`tests/conftest.py` sets `QT_QPA_PLATFORM=offscreen` with `setdefault` when no
+platform is chosen, so `python -m pytest` works on a desktop too. To run the
+offscreen GUI tests explicitly:
+
+```powershell
+# Windows PowerShell
+$env:QT_QPA_PLATFORM = "offscreen"
+python -m pytest tests/test_ui_shell.py tests/test_ui_pages.py tests/test_ui_settings.py tests/test_ui_themes.py tests/test_ui_startup.py
+```
+
+```bash
+# Linux and macOS
+QT_QPA_PLATFORM=offscreen python -m pytest tests/test_ui_shell.py tests/test_ui_pages.py tests/test_ui_settings.py tests/test_ui_themes.py tests/test_ui_startup.py
+```
+
+On Linux, PySide6 needs the usual desktop libraries (`libGL`, `libEGL`,
+`libxkbcommon`, `libxcb` and fonts) even for the offscreen platform. On
+Windows these libraries are part of the system or bundled with the PySide6
+wheel.
+
+Version 1.0-E adds 152 tests: 34 for the main window and navigation, 21 for
+the page structures, 45 for Settings, 16 for theme integration and style
+sheet rules, 7 for startup and shutdown, and 29 import checks for the new UI
+modules.
+
+### Known limitations of Version 1.0-E
+
+- Pages show structure and empty states only. There is no content retrieval,
+  database integration for pages, playback, reader, TTS, tray or Source
+  Manager in this version.
+- Search fields, category and genre filters are disabled placeholders. They
+  are deliberately not functional so they cannot look like working search.
+- The window size and the last page are saved. Free-form window geometry
+  (position and size after resizing) is not saved yet because the existing
+  configuration schema has no fields for it; `window.remember_geometry` is
+  kept for a later stage.
+- `startup.launch_at_login` and `startup.start_minimized_to_tray` are shown
+  disabled in Settings; the system tray arrives in Version 1.0-G.
+- Application language is English only. The language value is saved through
+  the existing configuration, but no translations exist yet.
+- No icon file is bundled, so the window uses the default Qt icon. Icon files
+  placed in `assets/icons/mediahub.png`, `mediahub.ico` or `mediahub.svg` are
+  used automatically.
+- The interface was tested with the Qt offscreen platform on Linux (Xvfb-free
+  headless run). It was not viewed on a physical screen and not run on
+  Windows. Look, font sizes and spacing on Windows are not visually verified.
+- Version 1.0-E was built and tested with PySide6 6.12.1 on Linux.
+
+### Deferred to later stages
+
+- Version 1.0-F: Theme Customizer interface (colour wheel, live preview,
+  save/import/export) as a page in Settings.
+- Version 1.0-G: system tray foundation.
+- Later stages: Discover backend, Source Manager, readers, video player, TTS,
+  Smart Preload, background services, Windows packaging.
 
 ## Database
 
@@ -953,7 +1229,7 @@ never touch the real MediaHub database.
 ```text
 MediaHub/
     main.py                 Entry point
-    requirements.txt        Runtime dependencies (SQLAlchemy)
+    requirements.txt        Runtime dependencies (SQLAlchemy, PySide6)
     requirements-dev.txt    Runtime dependencies plus pytest
     pytest.ini              Test configuration
     README.md
@@ -967,7 +1243,9 @@ MediaHub/
             models/         ORM models
         themes/             Theme engine (1.0-C), palette generator and theme
                             customizer backend (Version 1.0-D)
-        ui/                 Desktop shell, pages, widgets, dialogs (from 1.0-E)
+        ui/                 Desktop shell, pages and Settings window (Version 1.0-E)
+            pages/          The seven primary pages
+            settings/       Settings window and its eleven section pages
         source_manager/     Source registry and detection (Version 1.3)
             adapters/       One module per website
         media/              Readers and video player (Versions 1.4 to 1.6)
@@ -989,7 +1267,7 @@ Website-specific code stays in `source_manager/adapters`.
 python -m pytest
 ```
 
-The suite has 618 tests. It covers path management for the three operating
+The suite has 770 tests. It covers path management for the three operating
 system layouts, configuration loading and repair, saving, logging setup, error
 types, the entry point, database creation and initialization, sessions, schema
 versions, migrations, every model, foreign keys, duplicate rules and
@@ -1002,12 +1280,26 @@ fallback and user theme files. Version 1.0-D adds 186 tests for the
 monochromatic palette generator, the theme customizer editing session, preview
 data, contrast updates, built-in theme protection, custom theme persistence,
 rename, duplicate, delete, import, export, storage failures and Version 1.0-C
-file compatibility.
+file compatibility. Version 1.0-E adds 152 tests for the desktop shell: main
+window creation, default page, window title, size and minimum size, the exact
+seven navigation labels and their order, Settings not being an eighth tab,
+page switching, all 15 Home sections, Discover placeholders, every category
+page section list, the Settings window and its 11 sections, Appearance theme
+selection through `ThemeManager`, persistence after restart, Storage paths from
+`AppPaths`, General saves through `ConfigManager`, save failures, Light, Dark
+and Pure Black Mode style sheets, semantic token use, no hard-coded colours in
+page modules, `--version`, `--check` without PySide6 or a display, normal
+startup with the desktop window, missing-PySide6 handling and clean database
+shutdown.
 
-Version 1.0-D test results (Linux, Python 3.12.3): `618 passed`. The six theme
-test files contain 422 tests and all pass. No Windows test run was performed
-because this build is made on Linux; Windows behaviour (paths, permissions and
-timestamps) is not verified on a Windows machine.
+Version 1.0-E test results (Linux, Python 3.12.3, PySide6 6.12.1, Qt
+offscreen platform): `770 passed` in the workspace and `770 passed` from a
+fresh extraction of `MediaHub-v1.0-E.zip`. The 152 new GUI and startup tests
+all pass with `QT_QPA_PLATFORM=offscreen`; the 618 tests from Versions 1.0-A
+to 1.0-D still pass. No Windows test run was performed because this build is
+made on Linux; Windows behaviour (paths, permissions, fonts, window manager
+and native Qt platform) is not verified on a Windows machine. The interface
+was not viewed on a physical screen.
 
 ## Development stages
 
@@ -1017,7 +1309,7 @@ timestamps) is not verified on a Windows machine.
 | 1.0-B | SQLite base: models, session, schema versions | Done |
 | 1.0-C | Theme engine, semantic colours, default themes, Pure Black Mode | Done |
 | 1.0-D | Colour palette generator and theme customizer logic | Done |
-| 1.0-E | Desktop shell, seven tabs, pages, Settings | Planned |
+| 1.0-E | Desktop shell, seven tabs, pages, Settings | Done |
 | 1.0-F | Theme Customizer interface | Planned |
 | 1.0-G | System tray foundation | Planned |
 | 1.0-H | Packaging and Version 1.0 handoff | Planned |
@@ -1032,5 +1324,6 @@ text-to-speech (1.7), background services and smart preload (1.8), testing
 - Never bypass DRM, logins, CAPTCHAs or access controls of a source.
 - Keep secrets and API keys out of the source code.
 - Keep website-specific code in `app/source_manager/adapters`.
-- Do not hard-code colours outside the theme package.
+- Do not hard-code colours outside the theme package and the central style
+  sheet helper `app/ui/theme_application.py`.
 - Update this file and `requirements.txt` with every version.

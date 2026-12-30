@@ -1,18 +1,18 @@
 """MediaHub entry point.
 
-Current development stage: Version 1.0-D (theme customizer backend).  The
-foundation from Version 1.0-A (paths, configuration, logging, error handling)
-prepares the user folders and log file, the SQLite database from Version 1.0-B
-is created or upgraded, and the theme engine from Version 1.0-C loads the
-built-in themes, the saved custom themes and the saved theme selection.
-Version 1.0-D adds the palette generator and the theme customizer logic.  The
-PySide6 desktop shell is added in a later stage.
+Current development stage: Version 1.0-E (desktop shell, pages and settings).
+The foundation from Version 1.0-A (paths, configuration, logging, error
+handling) prepares the user folders and log file, the SQLite database from
+Version 1.0-B is created or upgraded, and the theme engine from Version 1.0-C
+loads the built-in themes, the saved custom themes and the saved theme
+selection.  Version 1.0-E adds the PySide6 desktop shell with seven primary
+navigation tabs, the page structures and the Settings window.
 
 Command line options
 --------------------
 ``--check``
-    Start the foundation and the database, log the result and exit.  Used by
-    automated checks.
+    Start the foundation, the database and the theme engine, print a short
+    status and exit.  No PySide6 import and no display are needed.
 ``--version``
     Print the version and exit.
 """
@@ -70,6 +70,53 @@ def build_runtime() -> tuple[AppPaths, ConfigManager, Database, ThemeManager]:
     return paths, manager, database, themes
 
 
+def run_desktop(
+    paths: AppPaths,
+    manager: ConfigManager,
+    database: Database,
+    themes: ThemeManager,
+) -> int:
+    """Create the Qt application and main window, show it and run the event loop.
+
+    Returns the Qt exit code.  When PySide6 is not installed, a readable
+    message is printed to standard error and ``EXIT_STARTUP_ERROR`` is
+    returned.  The caller closes the database after this function returns.
+    """
+    try:
+        from PySide6.QtWidgets import QApplication
+    except ImportError as exc:
+        print(
+            f"{APP_NAME} needs PySide6 for the desktop interface. "
+            "Install the requirements with: pip install -r requirements.txt "
+            f"({exc})",
+            file=sys.stderr,
+        )
+        return EXIT_STARTUP_ERROR
+
+    from app.ui.main_window import MainWindow
+    from app.ui.theme_application import ThemeApplication
+
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication(sys.argv[:1])
+    app.setApplicationName(APP_NAME)
+    app.setApplicationDisplayName(APP_NAME)
+    app.setOrganizationName(APP_NAME)
+
+    theme_application = ThemeApplication(themes, app)
+    theme_application.apply()
+
+    window = MainWindow(
+        themes,
+        manager,
+        theme_application=theme_application,
+        paths=paths,
+        database=database,
+    )
+    window.show()
+    return int(app.exec())
+
+
 def main(argv: list[str] | None = None) -> int:
     """Start MediaHub and return the process exit code."""
     args = list(sys.argv[1:] if argv is None else argv)
@@ -90,7 +137,11 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         active_theme = themes.get_active_theme()
-        logger.info("%s %s started (development stage 1.0-D: theme customizer)", config.application.name, config.application.version)
+        logger.info(
+            "%s %s started (development stage 1.0-E: desktop shell)",
+            config.application.name,
+            config.application.version,
+        )
         logger.info("Settings file: %s", manager.settings_file)
         logger.info("Data folder: %s", paths.data_dir)
         logger.info("Log file: %s", paths.log_file)
@@ -101,15 +152,20 @@ def main(argv: list[str] | None = None) -> int:
         for warning in themes.contrast_warnings:
             logger.warning("%s", warning)
 
-        print(f"{APP_NAME} {__version__} - Version 1.0-D theme customizer backend is ready.")
-        print(f"Settings file: {manager.settings_file}")
-        print(f"Database file: {database.database_file} (schema version {database.schema_version})")
-        print(f"Active theme: {active_theme.name} ({active_theme.id})")
-        print("The desktop interface is added in a later development stage. Nothing to open yet.")
-
         if "--check" in args:
+            print(f"{APP_NAME} {__version__} - Version 1.0-E desktop shell is ready.")
+            print(f"Settings file: {manager.settings_file}")
+            print(f"Database file: {database.database_file} (schema version {database.schema_version})")
+            print(f"Active theme: {active_theme.name} ({active_theme.id})")
             logger.info("Startup check finished successfully.")
-        return EXIT_OK
+            return EXIT_OK
+
+        exit_code = run_desktop(paths, manager, database, themes)
+        if exit_code == EXIT_OK:
+            logger.info("MediaHub closed normally.")
+        else:
+            logger.warning("MediaHub closed with exit code %d.", exit_code)
+        return exit_code
     finally:
         database.close()
 
