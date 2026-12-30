@@ -102,6 +102,7 @@ class SettingsWindow(QDialog):
         self.paths = paths if paths is not None else config_manager.paths
         self.database = database
         self._current_section_id = ""
+        self._customizer_window = None
 
         root = QHBoxLayout(self)
         root.setContentsMargins(18, 18, 18, 18)
@@ -127,6 +128,10 @@ class SettingsWindow(QDialog):
             self.pages[section.section_id] = page
             self.stack.addWidget(page)
         root.addWidget(self.stack, 1)
+
+        appearance_page = self.pages.get("appearance")
+        if isinstance(appearance_page, AppearancePage):
+            appearance_page.customize_requested.connect(self.open_theme_customizer)
 
         self.section_ids: tuple[str, ...] = SETTINGS_SECTION_IDS
         self.section_labels: tuple[str, ...] = SETTINGS_SECTION_LABELS
@@ -160,6 +165,37 @@ class SettingsWindow(QDialog):
                 + ", ".join(self.section_ids)
             ) from exc
 
+    @property
+    def customizer_window(self):
+        """The open Theme Customizer window, or ``None``."""
+        return self._customizer_window
+
+    def open_theme_customizer(self):
+        """Open (or raise) the Theme Customizer window and return it.
+
+        The customizer is a separate, non-modal dialog.  Opening it starts an
+        editing session for the active theme; a built-in theme opens as a new
+        custom copy so the built-in colours never change.
+        """
+        from app.ui.customizer import ThemeCustomizerWindow
+
+        window = self._customizer_window
+        if window is None:
+            window = ThemeCustomizerWindow(
+                self.config_manager,
+                self.themes,
+                self.theme_application,
+                self.paths,
+                parent=self,
+            )
+            self._customizer_window = window
+        elif not window.customizer.is_editing:
+            window.start_from_active_theme()
+        window.show()
+        window.raise_()
+        window.activateWindow()
+        return window
+
     # -- Operations -------------------------------------------------------
 
     def select_section(self, section_id: str) -> SettingsPage:
@@ -181,6 +217,15 @@ class SettingsWindow(QDialog):
         super().showEvent(event)
         if self._current_section_id:
             self.current_page.refresh()
+
+    def closeEvent(self, event) -> None:  # noqa: N802 - Qt method name
+        """Close the Theme Customizer with this window (with its own confirmation)."""
+        customizer = self._customizer_window
+        if customizer is not None and customizer.isVisible():
+            if not customizer.close():
+                event.ignore()
+                return
+        super().closeEvent(event)
 
 
 __all__ = [

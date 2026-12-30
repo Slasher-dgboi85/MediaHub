@@ -1,12 +1,14 @@
 """MediaHub entry point.
 
-Current development stage: Version 1.0-E (desktop shell, pages and settings).
+Current development stage: Version 1.0-F (Theme Customizer interface).
 The foundation from Version 1.0-A (paths, configuration, logging, error
 handling) prepares the user folders and log file, the SQLite database from
 Version 1.0-B is created or upgraded, and the theme engine from Version 1.0-C
 loads the built-in themes, the saved custom themes and the saved theme
 selection.  Version 1.0-E adds the PySide6 desktop shell with seven primary
-navigation tabs, the page structures and the Settings window.
+navigation tabs, the page structures and the Settings window.  Version 1.0-F
+adds the graphical Theme Customizer (colour wheel, palette generator,
+semantic colour editor, live preview and contrast information).
 
 Command line options
 --------------------
@@ -138,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         active_theme = themes.get_active_theme()
         logger.info(
-            "%s %s started (development stage 1.0-E: desktop shell)",
+            "%s %s started (development stage 1.0-F: theme customizer)",
             config.application.name,
             config.application.version,
         )
@@ -153,7 +155,7 @@ def main(argv: list[str] | None = None) -> int:
             logger.warning("%s", warning)
 
         if "--check" in args:
-            print(f"{APP_NAME} {__version__} - Version 1.0-E desktop shell is ready.")
+            print(f"{APP_NAME} {__version__} - Version 1.0-F theme customizer is ready.")
             print(f"Settings file: {manager.settings_file}")
             print(f"Database file: {database.database_file} (schema version {database.schema_version})")
             print(f"Active theme: {active_theme.name} ({active_theme.id})")

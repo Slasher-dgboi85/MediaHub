@@ -47,13 +47,13 @@ def test_check_creates_user_files_in_mediahub_home(
     saved = json.loads(settings_file.read_text(encoding="utf-8"))
     assert saved["application"]["name"] == "MediaHub"
     output = capsys.readouterr().out
-    assert "desktop shell is ready" in output
+    assert "theme customizer is ready" in output
     assert "schema version 1" in output
     assert "Active theme: Dark (dark)" in output
     for handler in logging.getLogger().handlers:
         handler.flush()
     log_text = log_file.read_text(encoding="utf-8")
-    assert "development stage 1.0-E" in log_text
+    assert "development stage 1.0-F" in log_text
     assert "Creating a new database schema (version 1)" in log_text
     assert "Active theme: Dark (dark)" in log_text
     assert "Startup check finished successfully" in log_text

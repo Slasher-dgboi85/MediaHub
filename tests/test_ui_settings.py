@@ -493,7 +493,7 @@ def test_advanced_page_shows_version_stage_and_diagnostics(settings_env: SimpleN
     values = page.values
     assert values["Package version"] == __version__
     assert values["Application version"] == settings_env.manager.config.application.version
-    assert "1.0-E" in values["Development stage"]
+    assert "1.0-F" in values["Development stage"]
     assert "Python version" in values and values["Python version"].count(".") >= 2
     assert "PySide6 version" in values and values["PySide6 version"] != ""
     assert "Qt version" in values

@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QLineEdit, QWid
 from app import __version__
 from app.ui.settings.pages.base import SettingsPage
 
-DEVELOPMENT_STAGE = "Version 1.0-E (desktop shell, pages and settings)"
+DEVELOPMENT_STAGE = "Version 1.0-F (Theme Customizer interface)"
 """Development stage reported in diagnostics."""
 
 

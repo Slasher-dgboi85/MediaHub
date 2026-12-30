@@ -110,7 +110,7 @@ def test_check_works_in_a_process_without_pyside6_or_display(tmp_path: Path) -> 
         timeout=120,
     )
     assert result.returncode == 0, result.stderr
-    assert "Version 1.0-E desktop shell is ready." in result.stdout
+    assert "Version 1.0-F theme customizer is ready." in result.stdout
     assert "Active theme: Dark (dark)" in result.stdout
     assert (tmp_path / "home" / "data" / "mediahub.db").is_file()
 
@@ -125,7 +125,7 @@ def test_check_does_not_need_pyside6_in_this_process(
 
     assert exit_code == main.EXIT_OK
     output = capsys.readouterr().out
-    assert "desktop shell is ready" in output
+    assert "theme customizer is ready" in output
     assert "Active theme: Dark (dark)" in output
 
 

@@ -5,20 +5,22 @@ and reading anime, movies, TV series, manga, manhwa and novels in one place.
 It is written in Python. The desktop interface uses PySide6, and personal
 data is stored in a local SQLite database.
 
-> **Current status: Version 1.0-E — Desktop Shell, Seven Navigation Tabs,
-> Pages and Settings.**
+> **Current status: Version 1.0-F — Theme Customizer Interface.**
 > Version 1.0-A (paths, configuration, logging, error types, package layout),
 > Version 1.0-B (SQLite database layer with SQLAlchemy 2.x), Version 1.0-C
 > (theme engine, semantic colour tokens, the Light, Dark and Pure Black Mode
-> built-in themes, WCAG contrast warnings) and Version 1.0-D (monochromatic
-> palette generator and theme customizer backend) are complete.
-> Version 1.0-E adds the first real desktop interface: the PySide6 main
-> window, the seven primary navigation tabs, the page structures, the Settings
-> window with eleven sections, theme switching through `ThemeManager` and
-> saving through the existing `ConfigManager`.
+> built-in themes, WCAG contrast warnings), Version 1.0-D (monochromatic
+> palette generator and theme customizer backend) and Version 1.0-E (desktop
+> shell, seven navigation tabs, pages and Settings) are complete.
+> Version 1.0-F adds the graphical Theme Customizer: an interactive colour
+> wheel, HEX/RGB input, the monochromatic palette generator with selectable
+> shades, an editor for all 14 semantic colour tokens, a live preview of the
+> unsaved theme, WCAG accessibility information and complete theme management
+> (new, open, save, apply, rename, duplicate, delete, reset, import, export,
+> cancel). It opens from Settings -> Appearance -> Customize Theme.
 > **Content is still empty in this version.** The pages show structure and
-> meaningful empty states. External search, sources, playback, readers, TTS,
-> the Theme Customizer window and the system tray belong to later stages.
+> meaningful empty states. External search, sources, playback, readers, TTS
+> and the system tray belong to later stages.
 
 ## What works now
 
@@ -46,6 +48,10 @@ data is stored in a local SQLite database.
   the Settings window with eleven sections, the central theme style sheet
   helper and the theme selection controls. See "Desktop shell, pages and
   Settings (Version 1.0-E)" below.
+- `app.ui.customizer` is the Theme Customizer window (Version 1.0-F):
+  colour wheel, HEX/RGB input, palette generator panel, semantic token
+  editor, live preview, contrast panel and theme management. See "Theme
+  Customizer interface (Version 1.0-F)" below.
 - Empty package folders (`source_manager`, `media`, `tts`, `background`) keep
   the planned module boundaries. They have no code yet.
 
@@ -59,7 +65,8 @@ data is stored in a local SQLite database.
 
 The theme engine, the palette generator and the theme customizer use only the
 Python standard library. Versions 1.0-C and 1.0-D add no new package; Version
-1.0-E adds PySide6.
+1.0-E adds PySide6. Version 1.0-F adds the Theme Customizer interface and no
+new package.
 
 ## Install and run on Windows
 
@@ -753,10 +760,12 @@ themes.set_active_theme("ocean")
 
 ### Known limitations of Version 1.0-D
 
-- There is no Theme Customizer window yet: no colour wheel and no customizer
-  page in Settings. The backend returns ready preview data and colour
-  mappings for the future page (Version 1.0-F). The general theme style sheet
+- There is no Theme Customizer window in Version 1.0-D: no colour wheel and
+  no customizer page in Settings. The backend returns ready preview data and
+  colour mappings that Version 1.0-F uses. The general theme style sheet
   helper from Version 1.0-E is in `app/ui/theme_application.py`.
+- Version 1.0-F (done) adds the Theme Customizer window that uses this
+  backend.
 - Only monochromatic palettes are generated. Triadic, complementary and
   analogous harmonies and Adobe Color integration are not part of this
   version.
@@ -795,9 +804,9 @@ the real user settings, database or theme folder.
 ### Deferred to later stages
 
 - Version 1.0-E (done): desktop shell, seven main tabs, pages and Settings.
-- Version 1.0-F: Theme Customizer interface with the colour wheel, live
-  preview widgets, saving, importing and exporting through the backend from
-  this version, and a Theme Customizer page inside Settings.
+- Version 1.0-F (done): Theme Customizer interface with the colour wheel,
+  live preview widgets, saving, importing and exporting through the backend
+  from this version, opened from Settings -> Appearance -> Customize Theme.
 - Version 1.0-G: system tray foundation.
 - Version 1.0-H: packaging and the Version 1.0 handoff.
 
@@ -925,8 +934,10 @@ are:
 1. **General** - application language (English in this version, others
    planned), confirm on exit, restore last page, last saved page. Starting at
    login and starting minimized to the tray are shown disabled.
-2. **Appearance** - active theme display, Light, Dark and Pure Black Mode radio
-   buttons, WCAG contrast summary, note that custom themes arrive in 1.0-F.
+2. **Appearance** - active theme display, a clearly visible **Customize Theme...**
+   button that opens the Theme Customizer (Version 1.0-F), Light, Dark and
+   Pure Black Mode radio buttons, a Custom themes list with one radio button
+   per saved custom theme, and the WCAG contrast summary.
 3. **Sources** - explanation that Source Manager is planned for a later stage;
    planned options are disabled.
 4. **Playback** - planned video player preferences, disabled.
@@ -982,7 +993,7 @@ work.
 
 ### Working features and placeholders
 
-Working in Version 1.0-E:
+Working in Version 1.0-E (still working in Version 1.0-F):
 
 - Launching the desktop window and closing it cleanly.
 - Seven primary navigation tabs with working page switching and shortcuts.
@@ -995,11 +1006,19 @@ Working in Version 1.0-E:
 - Storage and Advanced information pages.
 - `--version` and `--check` (no Qt, no display).
 
+Version 1.0-F adds:
+
+- The Theme Customizer window with the colour wheel, HEX/RGB input, palette
+  generator, semantic colour editor, live preview, contrast panel and theme
+  management (see the Version 1.0-F section below).
+- Custom themes in the Appearance theme selection and immediate application of
+  saved custom themes through `ThemeApplication`.
+
 Placeholders (not functional yet, shown disabled or as information):
 
 - All media content, search, filters, genres and result lists.
-- Source Manager, playback, reading, TTS, Smart Preload, tray/background,
-  library management and Theme Customizer pages.
+- Source Manager, playback, reading, TTS, Smart Preload, tray/background and
+  library management.
 - Header search and header profile/status controls (only empty slots).
 
 ### GUI tests
@@ -1012,12 +1031,12 @@ offscreen GUI tests explicitly:
 ```powershell
 # Windows PowerShell
 $env:QT_QPA_PLATFORM = "offscreen"
-python -m pytest tests/test_ui_shell.py tests/test_ui_pages.py tests/test_ui_settings.py tests/test_ui_themes.py tests/test_ui_startup.py
+python -m pytest tests/test_ui_shell.py tests/test_ui_pages.py tests/test_ui_settings.py tests/test_ui_themes.py tests/test_ui_startup.py tests/test_ui_customizer_widgets.py tests/test_ui_customizer_window.py
 ```
 
 ```bash
 # Linux and macOS
-QT_QPA_PLATFORM=offscreen python -m pytest tests/test_ui_shell.py tests/test_ui_pages.py tests/test_ui_settings.py tests/test_ui_themes.py tests/test_ui_startup.py
+QT_QPA_PLATFORM=offscreen python -m pytest tests/test_ui_shell.py tests/test_ui_pages.py tests/test_ui_settings.py tests/test_ui_themes.py tests/test_ui_startup.py tests/test_ui_customizer_widgets.py tests/test_ui_customizer_window.py
 ```
 
 On Linux, PySide6 needs the usual desktop libraries (`libGL`, `libEGL`,
@@ -1055,8 +1074,232 @@ modules.
 
 ### Deferred to later stages
 
-- Version 1.0-F: Theme Customizer interface (colour wheel, live preview,
-  save/import/export) as a page in Settings.
+- Version 1.0-F (done): Theme Customizer interface (colour wheel, live
+  preview, save/import/export), opened from Appearance Settings.
+- Version 1.0-G: system tray foundation.
+- Later stages: Discover backend, Source Manager, readers, video player, TTS,
+  Smart Preload, background services, Windows packaging.
+
+## Theme Customizer interface (Version 1.0-F)
+
+Version 1.0-F turns the theme customizer backend of Version 1.0-D into a
+complete graphical interface. It uses the existing `ThemeCustomizer`,
+`ThemeManager`, `ThemeStore`, palette generator, contrast functions,
+`ThemeApplication` and `ConfigManager`. No second theme system and no new
+configuration schema were added.
+
+### How to open the Theme Customizer
+
+1. Start MediaHub (`python main.py`).
+2. Open **Settings** (sidebar button, header button or `Ctrl+,`).
+3. Select **Appearance** and press **Customize Theme...**.
+
+The Theme Customizer opens as a separate, non-modal window
+(`MediaHub - Theme Customizer`). It is resizable and has three scrollable
+columns:
+
+- **Left**: theme selection and management, the colour wheel with base
+  colour input and the monochromatic palette generator.
+- **Middle**: the semantic colour editor for all 14 tokens.
+- **Right**: the live preview and the accessibility/contrast panel.
+
+Opening the customizer loads the active theme. A custom theme is edited in
+place. A built-in theme (Light, Dark or Pure Black Mode) is read-only and
+opens as a new custom copy with an unused id such as `dark-custom`; the
+built-in colours never change.
+
+### Modules
+
+```text
+app/ui/customizer/
+    __init__.py            Public exports
+    color_wheel.py         ColorWheel: interactive hue/saturation wheel
+    color_inputs.py        ColorInputs (HEX, RGB, preview) and ColorSwatchButton
+    palette_panel.py       PalettePanel: palette generator controls and shades
+    token_editor.py        TOKEN_LABELS, TokenRow and TokenEditor (14 tokens)
+    preview.py             ThemePreviewPanel: live preview of the unsaved theme
+    contrast_panel.py      ContrastPanel: WCAG ratios, AA/AAA status, warnings
+    customizer_window.py   ThemeCustomizerWindow: layout and theme management
+```
+
+`app/ui/theme_application.py` was extended with the customizer style sheet
+rules, `build_preview_stylesheet()`, `apply_widget_stylesheet()` and the
+painting helpers (`paint_color_wheel()`, `paint_swatch()`, `swatch_pixmap()`,
+`swatch_icon()`, `qcolor_from_hex()`, `hsv_hex()`, `hue_saturation()`). All
+colour values and `QColor`/`setStyleSheet` calls stay in that module; the
+customizer modules contain no colour values.
+
+### Colour wheel and base colour
+
+- `ColorWheel` is a real Qt widget drawn with `QPainter` (a conical hue
+gradient and a radial saturation gradient). Hue follows the angle around the
+wheel; saturation follows the distance from the centre.
+- Click and drag with the left mouse button select a colour. Clicks outside
+the circle and other mouse buttons are ignored safely. The selected colour is
+shown by a marker on the wheel.
+- The selected colour is shown as HEX text and as R, G and B values. Users
+  can type a HEX value (`#RGB` or `#RRGGBB`, any case) or change the R, G and
+  B spin boxes (0 to 255).
+- Invalid HEX text (for example `nope` or `#12`) shows a readable message and
+  does not change the current colour. RGB values outside 0 to 255 are
+  rejected by `ColorInputs.submit_rgb()` with a readable message and by the
+  spin box range.
+- The colour to edit is chosen in **Colour to edit**: the **Base colour**
+  (used for palette generation) or one of the 14 semantic tokens. Choosing a
+  base colour calls `ThemeCustomizer.set_base_color()` at once. It does not
+  change theme colours until a palette or token is applied.
+- Each token row has a **Pick** button that loads that token colour into the
+  wheel, so the wheel then edits that token directly.
+
+### Monochromatic palette generator
+
+The palette panel uses the existing palette generator through
+`ThemeCustomizer.generate_palette()` and keeps its validation and ranges:
+
+| Control | Range | Default |
+| --- | --- | --- |
+| Number of shades | 2 to 32 | 9 |
+| Minimum lightness | 0.00 to 1.00 | 0.06 |
+| Maximum lightness | 0.00 to 1.00 (must be higher than the minimum) | 0.96 |
+| Saturation | 0.00 to 2.00 | 1.00 |
+| Brightness | -1.00 to 1.00 | 0.00 |
+
+- **Generate Palette** creates the shades and shows them as clickable colour
+  swatches from dark to light. An invalid setting (for example minimum
+  lightness above maximum lightness) shows the `PaletteError` message and
+  keeps the old shades.
+- Click a shade to select it, choose a token in **Apply to** and press
+  **Apply Selected Shade** to call `ThemeCustomizer.set_token()`. With **All
+  tokens (automatic mapping)** selected, the complete palette is mapped with
+  the existing `suggest_semantic_colors()` mapping and the chosen appearance
+  (Automatic, Dark or Light mapping).
+- **Apply Full Palette** always maps all shades to the 14 tokens.
+
+### Semantic colour editor
+
+The middle column shows all 14 semantic tokens (background, sidebar, surface,
+surface_hover, primary, secondary, button, button_text, border, text_primary,
+text_secondary, success, warning, error). Each row shows the human-readable
+label, the token name, a colour swatch, the RGB values, a HEX field, a
+**Pick** button and a **Reset** button.
+
+- A valid HEX value in a row calls `ThemeCustomizer.set_token()` at once and
+  updates the preview. An invalid value shows a readable message and restores
+  the previous colour.
+- **Reset** calls `ThemeCustomizer.reset_token()` and restores the template
+  colour of that token.
+- **Reset Theme** calls `ThemeCustomizer.reset_theme()` after a confirmation
+  and restores all colours and the name to the state in which the theme was
+  opened.
+
+### Live preview
+
+The right column shows representative MediaHub interface parts in a preview
+frame: main background, sidebar with brand and navigation items (one active),
+header, card, primary and secondary buttons, an input field, primary and
+secondary text, an accent link sample and success, warning and error
+indicators. The preview is restyled with `build_preview_stylesheet()` from the
+complete unsaved colours on every change. It never changes the active
+application theme or the application style sheet. Only **Apply Theme** changes
+the running application.
+
+### Accessibility and contrast
+
+The contrast panel uses the existing `check_theme_contrast()` report of the
+unsaved theme. It shows:
+
+- the contrast ratio of all 21 checked foreground/background pairs,
+- the WCAG AA status (4.5:1) and the WCAG AAA status (7.0:1) for each pair,
+- a readable warning for every failing pair and a summary line.
+
+Low-contrast themes stay editable and savable. No colour is changed
+silently to reach a contrast target.
+
+### Theme management
+
+| Action | Backend call | Notes |
+| --- | --- | --- |
+| New Theme | `start_new_theme()` or `start_new_theme(template=...)` | Template choices: default palette, Light, Dark or Pure Black. A built-in template is copied; the built-in theme never changes. |
+| Open | `load_for_editing()` | Opens the theme selected in the list. A built-in theme opens as a custom copy. |
+| Save Theme | `set_name()`, `set_description()`, `save_theme()` | Writes `<id>.json` in the user theme folder atomically and updates `ThemeManager`. |
+| Apply Theme | `save_theme()` when needed, then `ThemeApplication.set_theme()` | Saves, makes the theme active, restyles MediaHub at once and saves the selection in `settings.json`. |
+| Rename | `set_name()`; for a saved theme `save_theme()` | Updates the name (and any other unsaved changes) in the theme file at once. A new unsaved theme only changes its session name. |
+| Duplicate | `duplicate_theme()` | Copies the theme selected in the list (custom or built-in) to a new saved custom theme and opens the copy. The source never changes. |
+| Delete | `delete_theme()` | Only saved custom themes. Built-in themes are refused and the button is disabled for them. Asks for confirmation. |
+| Reset Theme | `reset_theme()` | Asks for confirmation when changes are unsaved. |
+| Import JSON... | `import_theme()` | Asks before replacing an existing custom theme. Invalid files, built-in marked files and storage errors show a readable message. |
+| Export JSON... | `export_theme()` | Exports the theme selected in the list (built-in themes for backup keep `"built_in": true`). Asks before replacing an existing file. Refuses when the theme has unsaved changes. |
+| Cancel | `cancel_editing()` | Asks before discarding unsaved changes and closes the window. Closing the window or pressing Esc behaves the same way. |
+
+Built-in protections:
+
+- Built-in themes cannot be deleted, renamed, changed or overwritten. Opening
+  one for editing starts a custom copy with an unused id.
+- Pure Black Mode keeps its exact colours (`#000000` background, sidebar and
+  surface, `#FFFFFF` main text, `#B3B3B3` secondary text, `#333333` borders).
+- An imported theme that is marked as built-in or uses a reserved built-in id
+  is refused with a readable message.
+
+### Appearance Settings and application integration
+
+- Appearance has a clearly visible **Customize Theme...** button that opens
+  the Theme Customizer window through the Settings window.
+- Saved custom themes appear in the **Custom themes** list of the Appearance
+  page with their own radio buttons. Selecting one switches the active theme
+  through `ThemeApplication.set_theme()`; built-in radio buttons still work as
+  before.
+- A theme switch made in the customizer (Apply Theme) updates the Appearance
+  page and the rest of the running interface at once and persists in the
+  existing `settings.json`.
+- Saving changes to the active custom theme re-applies the style sheet so the
+  running application shows the new colours.
+- Deleting the active custom theme falls back to the default theme and saves
+  that selection.
+- Errors from storage, theme validation or configuration saving are shown in
+  the message line below the customizer content; the editing session stays
+  open and unsaved work is not lost.
+- The Theme Customizer uses the existing 14 semantic tokens, is restyled by
+  the same style sheet and contains no colour values.
+
+### Theme Customizer tests
+
+```powershell
+python -m pytest tests/test_ui_customizer_widgets.py tests/test_ui_customizer_window.py
+```
+
+Version 1.0-F adds 59 tests: 25 for the widgets (colour wheel rendering and
+mouse click/drag selection, HEX and RGB validation, palette panel, token
+editor, preview, contrast panel) and 26 for the customizer window and its
+integration (opening from Appearance, new theme from default palette and from
+all built-in templates, save and apply, persistence after restart, rename,
+duplicate, delete, reset token and theme, import/export round trip and
+confirmations, invalid files, built-in protection, Pure Black integrity,
+cancellation, storage and configuration failures), plus 8 import checks for
+the new modules. All GUI tests use the Qt offscreen platform and dispose
+their windows.
+
+Version 1.0-F test results (Linux, Python 3.12.3, PySide6 6.12.1, Qt
+offscreen platform): see the Tests section below.
+
+### Known limitations of Version 1.0-F
+
+- The Theme Customizer was tested with the Qt offscreen platform on Linux.
+  It was not viewed on a physical screen and not run on Windows; visual
+  layout, font sizes and spacing on Windows are not verified.
+- The colour wheel selects hue and saturation at full brightness. Exact
+  brightness is set with the HEX/RGB fields, the semantic token editor or the
+  palette brightness control.
+- Renaming changes the display name. The theme identifier is not editable in
+  the interface; use Duplicate for a new theme with a new identifier.
+- Import and export use the operating system file dialogs. Automated tests
+  call `import_theme_file()` and `export_theme_file()` directly with temporary
+  files.
+- Heavy keyboard navigation inside the three columns is limited; the controls
+  are standard focusable Qt widgets.
+- Version 1.0-F was built and tested with PySide6 6.12.1 on Linux.
+
+### Deferred to later stages
+
 - Version 1.0-G: system tray foundation.
 - Later stages: Discover backend, Source Manager, readers, video player, TTS,
   Smart Preload, background services, Windows packaging.
@@ -1243,9 +1486,10 @@ MediaHub/
             models/         ORM models
         themes/             Theme engine (1.0-C), palette generator and theme
                             customizer backend (Version 1.0-D)
-        ui/                 Desktop shell, pages and Settings window (Version 1.0-E)
-            pages/          The seven primary pages
-            settings/       Settings window and its eleven section pages
+        ui/                 Desktop shell, pages, Settings and Theme Customizer
+            pages/          The seven primary pages (Version 1.0-E)
+            settings/       Settings window and its eleven section pages (1.0-E)
+            customizer/     Theme Customizer window and widgets (Version 1.0-F)
         source_manager/     Source registry and detection (Version 1.3)
             adapters/       One module per website
         media/              Readers and video player (Versions 1.4 to 1.6)
@@ -1267,7 +1511,7 @@ Website-specific code stays in `source_manager/adapters`.
 python -m pytest
 ```
 
-The suite has 770 tests. It covers path management for the three operating
+The suite has 829 tests. It covers path management for the three operating
 system layouts, configuration loading and repair, saving, logging setup, error
 types, the entry point, database creation and initialization, sessions, schema
 versions, migrations, every model, foreign keys, duplicate rules and
@@ -1290,16 +1534,23 @@ selection through `ThemeManager`, persistence after restart, Storage paths from
 and Pure Black Mode style sheets, semantic token use, no hard-coded colours in
 page modules, `--version`, `--check` without PySide6 or a display, normal
 startup with the desktop window, missing-PySide6 handling and clean database
-shutdown.
+shutdown. Version 1.0-F adds 59 tests: 25 for the Theme Customizer widgets
+(colour wheel rendering and mouse selection, HEX/RGB validation, palette
+panel, semantic token editor, live preview, contrast panel), 26 for the
+customizer window and its integration (opening from Appearance, theme
+creation from templates, save/apply, persistence after restart, rename,
+duplicate, delete, reset, import/export, built-in protection, Pure Black
+integrity, cancellation, storage and configuration failures) and 8 import
+checks for the new modules.
 
-Version 1.0-E test results (Linux, Python 3.12.3, PySide6 6.12.1, Qt
-offscreen platform): `770 passed` in the workspace and `770 passed` from a
-fresh extraction of `MediaHub-v1.0-E.zip`. The 152 new GUI and startup tests
-all pass with `QT_QPA_PLATFORM=offscreen`; the 618 tests from Versions 1.0-A
-to 1.0-D still pass. No Windows test run was performed because this build is
-made on Linux; Windows behaviour (paths, permissions, fonts, window manager
-and native Qt platform) is not verified on a Windows machine. The interface
-was not viewed on a physical screen.
+Version 1.0-F test results (Linux, Python 3.12.3, PySide6 6.12.1, Qt
+offscreen platform): `829 passed` in the workspace and `829 passed` from a
+fresh extraction of `MediaHub-v1.0-F.zip`. The 59 new tests and the 152
+tests from Version 1.0-E all pass with `QT_QPA_PLATFORM=offscreen`; the 618
+tests from Versions 1.0-A to 1.0-D still pass. No Windows test run was
+performed because this build is made on Linux; Windows behaviour (paths,
+permissions, fonts, window manager and native Qt platform) is not verified on
+a Windows machine. The interface was not viewed on a physical screen.
 
 ## Development stages
 
@@ -1310,7 +1561,7 @@ was not viewed on a physical screen.
 | 1.0-C | Theme engine, semantic colours, default themes, Pure Black Mode | Done |
 | 1.0-D | Colour palette generator and theme customizer logic | Done |
 | 1.0-E | Desktop shell, seven tabs, pages, Settings | Done |
-| 1.0-F | Theme Customizer interface | Planned |
+| 1.0-F | Theme Customizer interface | Done |
 | 1.0-G | System tray foundation | Planned |
 | 1.0-H | Packaging and Version 1.0 handoff | Planned |
 

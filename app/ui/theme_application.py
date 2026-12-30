@@ -13,13 +13,25 @@ the existing settings file.
 
 from __future__ import annotations
 
+import colorsys
+import math
 from collections.abc import Mapping
 from string import Template
 
-from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import (
+    QColor,
+    QConicalGradient,
+    QIcon,
+    QPainter,
+    QPen,
+    QPixmap,
+    QRadialGradient,
+)
+from PySide6.QtWidgets import QApplication, QWidget
 
 from app.themes import REQUIRED_TOKENS, SemanticToken, Theme, ThemeManager
+from app.themes.colors import hex_to_rgb, rgb_to_hex
 
 TOKEN_PLACEHOLDERS: dict[SemanticToken, str] = {token: f"${token.value}" for token in REQUIRED_TOKENS}
 """Style sheet placeholder for each semantic token, for example ``$background``."""
@@ -92,6 +104,34 @@ QLabel#settingsMessage[error="true"] {
 QLabel#settingsMessage[success="true"] {
     color: $success;
 }
+QLabel#customizerStatus {
+    color: $text_secondary;
+    font-size: 13px;
+}
+QLabel#customizerStatus[unsaved="true"] {
+    color: $warning;
+}
+QLabel#contrastBadge {
+    font-weight: 600;
+}
+QLabel#contrastBadge[pass="true"] {
+    color: $success;
+}
+QLabel#contrastBadge[pass="false"] {
+    color: $error;
+}
+QLabel#tokenName {
+    color: $text_primary;
+    font-weight: 600;
+}
+QLabel#tokenLabel {
+    color: $text_secondary;
+    font-size: 12px;
+}
+QLabel#tokenRgb {
+    color: $text_secondary;
+    font-size: 12px;
+}
 
 /* Sidebar and navigation */
 QWidget#sidebar {
@@ -151,18 +191,18 @@ QLineEdit#headerSearch {
 }
 
 /* Inputs */
-QLineEdit, QComboBox {
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
     background-color: $surface;
     color: $text_primary;
     border: 1px solid $border;
     border-radius: 6px;
     padding: 6px 8px;
 }
-QLineEdit:disabled, QComboBox:disabled {
+QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {
     background-color: $surface;
     color: $text_secondary;
 }
-QLineEdit:focus, QComboBox:focus {
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {
     border: 2px solid $primary;
 }
 QComboBox QAbstractItemView {
@@ -264,6 +304,9 @@ QScrollArea {
     border: none;
     background-color: transparent;
 }
+QScrollArea#customizerColumn > QWidget > QWidget {
+    background-color: transparent;
+}
 QScrollBar:vertical {
     background: $background;
     width: 10px;
@@ -302,6 +345,129 @@ QToolTip {
 """Style sheet template.  Every ``$token`` is a semantic colour token."""
 
 
+_PREVIEW_TEMPLATE = Template(
+    """
+QFrame#themePreview {
+    background-color: $background;
+    border: 1px solid $border;
+    border-radius: 8px;
+}
+QFrame#themePreview QFrame#previewSidebar {
+    background-color: $sidebar;
+    border: none;
+    border-right: 1px solid $border;
+}
+QFrame#themePreview QLabel#previewBrand {
+    color: $text_primary;
+    background-color: transparent;
+    font-size: 16px;
+    font-weight: 700;
+}
+QFrame#themePreview QPushButton#previewNav {
+    background-color: transparent;
+    color: $text_secondary;
+    border: none;
+    border-left: 3px solid transparent;
+    border-radius: 4px;
+    text-align: left;
+    padding: 6px 8px;
+    font-weight: 400;
+}
+QFrame#themePreview QPushButton#previewNavActive {
+    background-color: $surface_hover;
+    color: $primary;
+    border: none;
+    border-left: 3px solid $primary;
+    border-radius: 4px;
+    text-align: left;
+    padding: 6px 8px;
+    font-weight: 700;
+}
+QFrame#themePreview QFrame#previewHeader {
+    background-color: $background;
+    border: none;
+    border-bottom: 1px solid $border;
+}
+QFrame#themePreview QLabel#previewTitle {
+    color: $text_primary;
+    background-color: transparent;
+    font-size: 15px;
+    font-weight: 600;
+}
+QFrame#themePreview QFrame#previewCard {
+    background-color: $surface;
+    border: 1px solid $border;
+    border-radius: 6px;
+}
+QFrame#themePreview QLabel#previewCardTitle {
+    color: $text_primary;
+    background-color: transparent;
+    font-weight: 600;
+}
+QFrame#themePreview QLabel#previewSecondary {
+    color: $text_secondary;
+    background-color: transparent;
+    font-size: 12px;
+}
+QFrame#themePreview QLabel#previewText {
+    color: $text_primary;
+    background-color: transparent;
+}
+QFrame#themePreview QPushButton#previewPrimaryButton {
+    background-color: $button;
+    color: $button_text;
+    border: 1px solid $button;
+    border-radius: 5px;
+    padding: 5px 12px;
+    font-weight: 600;
+}
+QFrame#themePreview QPushButton#previewButton {
+    background-color: $surface_hover;
+    color: $text_primary;
+    border: 1px solid $border;
+    border-radius: 5px;
+    padding: 5px 12px;
+}
+QFrame#themePreview QLineEdit#previewInput {
+    background-color: $surface;
+    color: $text_primary;
+    border: 1px solid $border;
+    border-radius: 5px;
+    padding: 5px 8px;
+}
+QFrame#themePreview QLabel#previewAccent {
+    color: $secondary;
+    background-color: transparent;
+    font-weight: 600;
+}
+QFrame#themePreview QLabel#previewSuccess {
+    color: $success;
+    background-color: transparent;
+}
+QFrame#themePreview QLabel#previewWarning {
+    color: $warning;
+    background-color: transparent;
+}
+QFrame#themePreview QLabel#previewError {
+    color: $error;
+    background-color: transparent;
+}
+"""
+)
+"""Style sheet template of the live preview panel.  It uses the same tokens."""
+
+
+def _substitute_template(template: Template, colors: Mapping[str, str]) -> str:
+    """Fill every semantic token placeholder of ``template`` from ``colors``."""
+    values: dict[str, str] = {}
+    for token in REQUIRED_TOKENS:
+        try:
+            values[token.value] = colors[token.value]
+        except KeyError as exc:
+            raise KeyError(f"Missing theme colour token '{token.value}'.") from exc
+    return template.substitute(values)
+
+
 def build_stylesheet(colors: Mapping[str, str]) -> str:
     """Return the Qt style sheet for ``colors`` (a token-name mapping).
 
@@ -314,13 +480,190 @@ def build_stylesheet(colors: Mapping[str, str]) -> str:
     KeyError
         When a required semantic token is not in ``colors``.
     """
-    values: dict[str, str] = {}
-    for token in REQUIRED_TOKENS:
-        try:
-            values[token.value] = colors[token.value]
-        except KeyError as exc:
-            raise KeyError(f"Missing theme colour token '{token.value}'.") from exc
-    return _STYLESHEET_TEMPLATE.substitute(values)
+    return _substitute_template(_STYLESHEET_TEMPLATE, colors)
+
+
+def build_preview_stylesheet(colors: Mapping[str, str]) -> str:
+    """Return the Qt style sheet of the live preview for ``colors``.
+
+    The preview style sheet uses the same 14 semantic tokens as the main
+    style sheet.  It is applied only to the preview frame of the Theme
+    Customizer, so an unsaved theme can be shown without changing the active
+    application theme.
+
+    Raises
+    ------
+    KeyError
+        When a required semantic token is not in ``colors``.
+    """
+    return _substitute_template(_PREVIEW_TEMPLATE, colors)
+
+
+def apply_widget_stylesheet(widget: QWidget, sheet: str) -> None:
+    """Apply a style sheet text to one widget (for example a preview frame).
+
+    This function is the only place that calls ``setStyleSheet`` besides
+    :meth:`ThemeApplication.apply`.  Page and customizer modules keep no
+    colour values of their own.
+    """
+    widget.setStyleSheet(sheet)
+
+
+# -- Colour conversion and painting helpers for the Theme Customizer -------
+#
+# The Theme Customizer shows colour values while the user edits them.  The
+# painting helpers below live in this module so that the customizer modules
+# contain no colour values and no QColor calls.
+
+
+def qcolor_from_hex(value: str) -> QColor:
+    """Return a :class:`QColor` for a HEX colour such as ``#1D4ED8``."""
+    red, green, blue = hex_to_rgb(value)
+    return QColor(red, green, blue)
+
+
+def hsv_hex(hue: float, saturation: float, value: float = 1.0) -> str:
+    """Return ``#RRGGBB`` for a hue in degrees and saturation/value from 0 to 1."""
+    hue_ratio = (float(hue) % 360.0) / 360.0
+    sat = max(0.0, min(1.0, float(saturation)))
+    val = max(0.0, min(1.0, float(value)))
+    red, green, blue = colorsys.hsv_to_rgb(hue_ratio, sat, val)
+    return rgb_to_hex(
+        int(red * 255.0 + 0.5),
+        int(green * 255.0 + 0.5),
+        int(blue * 255.0 + 0.5),
+    )
+
+
+def hue_saturation(value: str) -> tuple[float, float]:
+    """Return ``(hue in degrees, saturation 0..1)`` for a HEX colour."""
+    red, green, blue = hex_to_rgb(value)
+    hue, saturation, _ = colorsys.rgb_to_hsv(red / 255.0, green / 255.0, blue / 255.0)
+    degrees = hue * 360.0
+    if degrees >= 360.0 - 1e-9:
+        degrees = 0.0
+    return degrees, saturation
+
+
+def paint_color_wheel(painter: QPainter, rect: QRectF, marker_hex: str | None = None) -> None:
+    """Paint a circular hue/saturation wheel into ``rect``.
+
+    Hue runs counterclockwise around the wheel; the centre is white
+    (saturation 0) and the edge has full saturation.  When ``marker_hex`` is
+    given, a marker shows the position of that colour.
+    """
+    side = min(rect.width(), rect.height())
+    if side <= 6.0:
+        return
+    area = QRectF(
+        rect.center().x() - side / 2.0 + 2.0,
+        rect.center().y() - side / 2.0 + 2.0,
+        side - 4.0,
+        side - 4.0,
+    )
+    center = area.center()
+    radius = area.width() / 2.0
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.setPen(Qt.PenStyle.NoPen)
+
+    hue_gradient = QConicalGradient(center, 0.0)
+    for step in range(0, 361, 5):
+        hue_gradient.setColorAt(min(step / 360.0, 1.0), QColor.fromHsv(step % 360, 255, 255))
+    painter.setBrush(hue_gradient)
+    painter.drawEllipse(area)
+
+    shade = QRadialGradient(center, radius)
+    shade.setColorAt(0.0, QColor(255, 255, 255, 255))
+    shade.setColorAt(1.0, QColor(255, 255, 255, 0))
+    painter.setBrush(shade)
+    painter.drawEllipse(area)
+
+    ring = QPen(QColor(128, 128, 128, 140))
+    ring.setWidthF(1.0)
+    painter.setPen(ring)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawEllipse(area)
+
+    if marker_hex:
+        hue, saturation = hue_saturation(marker_hex)
+        angle = math.radians(hue)
+        marker_radius = radius * saturation
+        marker_x = center.x() + marker_radius * math.cos(angle)
+        marker_y = center.y() - marker_radius * math.sin(angle)
+        marker = QPointF(marker_x, marker_y)
+        painter.setPen(QPen(QColor(255, 255, 255), 2.0))
+        painter.setBrush(qcolor_from_hex(marker_hex))
+        painter.drawEllipse(marker, 6.0, 6.0)
+        painter.setPen(QPen(QColor(0, 0, 0, 120), 1.0))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawEllipse(marker, 7.5, 7.5)
+    painter.restore()
+
+
+def paint_swatch(
+    painter: QPainter,
+    rect: QRectF,
+    color_hex: str,
+    *,
+    border_hex: str | None = None,
+    highlight_hex: str | None = None,
+    selected: bool = False,
+) -> None:
+    """Paint one colour swatch with a border into ``rect``."""
+    inner = rect.adjusted(1.5, 1.5, -1.5, -1.5)
+    if inner.width() <= 0.0 or inner.height() <= 0.0:
+        return
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.setBrush(qcolor_from_hex(color_hex))
+    if selected:
+        pen_color = qcolor_from_hex(highlight_hex) if highlight_hex else QColor(255, 255, 255)
+        pen = QPen(pen_color, 2.5)
+    elif border_hex:
+        pen = QPen(qcolor_from_hex(border_hex), 1.25)
+    else:
+        pen = QPen(QColor(128, 128, 128, 170), 1.0)
+    painter.setPen(pen)
+    painter.drawRoundedRect(inner, 4.0, 4.0)
+    painter.restore()
+
+
+def swatch_pixmap(
+    color_hex: str,
+    width: int,
+    height: int,
+    *,
+    border_hex: str | None = None,
+    highlight_hex: str | None = None,
+    selected: bool = False,
+) -> QPixmap:
+    """Return a pixmap with one colour swatch for a label or button icon."""
+    pixmap = QPixmap(max(1, width), max(1, height))
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    try:
+        paint_swatch(
+            painter,
+            QRectF(0.0, 0.0, float(pixmap.width()), float(pixmap.height())),
+            color_hex,
+            border_hex=border_hex,
+            highlight_hex=highlight_hex,
+            selected=selected,
+        )
+    finally:
+        painter.end()
+    return pixmap
+
+
+def swatch_icon(
+    color_hex: str,
+    size: int = 18,
+    *,
+    border_hex: str | None = None,
+) -> QIcon:
+    """Return an icon with one colour swatch."""
+    return QIcon(swatch_pixmap(color_hex, size, size, border_hex=border_hex))
 
 
 class ThemeApplication(QObject):

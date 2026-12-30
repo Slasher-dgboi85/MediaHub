@@ -8,6 +8,7 @@ Structure:
   style sheet and applies it to the application.
 * :mod:`app.ui.pages` - the seven primary pages.
 * :mod:`app.ui.settings` - the Settings window with eleven section pages.
+* :mod:`app.ui.customizer` - the Theme Customizer window (Version 1.0-F).
 
 Every colour in the interface comes from :class:`~app.themes.manager.ThemeManager`
 through the semantic colour tokens.  Page modules never contain colour values.
@@ -34,6 +35,7 @@ from app.ui.pages import (
     NovelsPage,
     TvSeriesPage,
 )
+from app.ui.customizer import ThemeCustomizerWindow
 from app.ui.settings import SETTINGS_SECTIONS, SettingsWindow
 from app.ui.theme_application import ThemeApplication, build_stylesheet
 
@@ -56,6 +58,7 @@ __all__ = [
     "SettingsWindow",
     "Sidebar",
     "ThemeApplication",
+    "ThemeCustomizerWindow",
     "TvSeriesPage",
     "build_stylesheet",
     "find_window_icon",
