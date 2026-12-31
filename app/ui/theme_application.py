@@ -666,6 +666,86 @@ def swatch_icon(
     return QIcon(swatch_pixmap(color_hex, size, size, border_hex=border_hex))
 
 
+# -- MediaHub application and tray icon (Version 1.0-G) ---------------------
+#
+# The tray icon is drawn here so that no other interface module holds colour
+# values.  When an icon file exists in ``assets/icons`` it is used instead.
+
+_ICON_FILENAMES: tuple[str, ...] = ("mediahub.png", "mediahub.ico", "mediahub.svg")
+
+
+def build_app_icon_pixmap(size: int = 64, *, active: bool = False) -> QPixmap:
+    """Draw the MediaHub icon: a rounded blue tile with a white play mark.
+
+    When ``active`` is ``True`` a small green badge shows that background work
+    is active.
+    """
+    from PySide6.QtGui import QPolygonF
+
+    side = max(16, int(size))
+    pixmap = QPixmap(side, side)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    try:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        margin = side * 0.05
+        body = QRectF(margin, margin, side - 2.0 * margin, side - 2.0 * margin)
+        radius = side * 0.22
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(37, 99, 235))
+        painter.drawRoundedRect(body, radius, radius)
+
+        centre = side / 2.0
+        reach = side * 0.25
+        triangle = QPolygonF(
+            [
+                QPointF(centre - reach * 0.55, centre - reach),
+                QPointF(centre - reach * 0.55, centre + reach),
+                QPointF(centre + reach * 0.95, centre),
+            ]
+        )
+        painter.setBrush(QColor(255, 255, 255))
+        painter.drawPolygon(triangle)
+
+        if active:
+            badge_radius = side * 0.17
+            badge_centre = QPointF(
+                side - margin - badge_radius * 0.85,
+                side - margin - badge_radius * 0.85,
+            )
+            painter.setBrush(QColor(34, 197, 94))
+            painter.drawEllipse(badge_centre, badge_radius, badge_radius)
+            painter.setPen(QPen(QColor(255, 255, 255), max(1.0, side * 0.035)))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(badge_centre, badge_radius, badge_radius)
+    finally:
+        painter.end()
+    return pixmap
+
+
+def build_tray_icon(*, active: bool = False, paths: object | None = None) -> QIcon:
+    """Return the MediaHub icon for the window and the system tray.
+
+    When ``paths`` is given and an icon file exists in its ``assets/icons``
+    folder, that file is used.  Otherwise a clean icon is drawn in memory, so
+    MediaHub never depends on a missing external file.
+    """
+    if paths is not None:
+        assets = getattr(paths, "assets_dir", None)
+        if assets is not None:
+            icon_dir = assets / "icons"
+            for name in _ICON_FILENAMES:
+                candidate = icon_dir / name
+                if candidate.is_file():
+                    icon = QIcon(str(candidate))
+                    if not icon.isNull():
+                        return icon
+    icon = QIcon()
+    for size in (16, 24, 32, 48, 64):
+        icon.addPixmap(build_app_icon_pixmap(size, active=active))
+    return icon
+
+
 class ThemeApplication(QObject):
     """Connect the :class:`ThemeManager` to a :class:`QApplication`.
 

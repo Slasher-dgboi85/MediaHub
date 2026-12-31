@@ -1,0 +1,40 @@
+# Python caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Test and tool caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Build output
+build/
+dist/
+*.spec
+
+# Local runtime data (user data lives in the user's OS folders)
+*.log
+*.log.*
+*.tmp
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+data/*
+cache/*
+logs/*
+
+# ZIP handoff packages are built separately
+MediaHub-*.zip
+
+# Operating system files
+.DS_Store
+Thumbs.db

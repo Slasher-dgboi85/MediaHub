@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -80,6 +81,9 @@ class SettingsWindow(QDialog):
     existing :class:`~app.themes.manager.ThemeManager`.
     """
 
+    settings_changed = Signal()
+    """Emitted after any page saved a setting (Version 1.0-G)."""
+
     def __init__(
         self,
         config_manager: ConfigManager,
@@ -88,6 +92,7 @@ class SettingsWindow(QDialog):
         paths: AppPaths | None = None,
         *,
         database: object | None = None,
+        tray_available: bool | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -101,6 +106,7 @@ class SettingsWindow(QDialog):
         self.theme_application = theme_application
         self.paths = paths if paths is not None else config_manager.paths
         self.database = database
+        self.tray_available = tray_available
         self._current_section_id = ""
         self._customizer_window = None
 
@@ -123,8 +129,10 @@ class SettingsWindow(QDialog):
                 theme_application=theme_application,
                 paths=self.paths,
                 database=database,
+                tray_available=tray_available,
                 parent=self.stack,
             )
+            page.settings_saved.connect(self._on_page_saved)
             self.pages[section.section_id] = page
             self.stack.addWidget(page)
         root.addWidget(self.stack, 1)
@@ -197,6 +205,9 @@ class SettingsWindow(QDialog):
         return window
 
     # -- Operations -------------------------------------------------------
+
+    def _on_page_saved(self) -> None:
+        self.settings_changed.emit()
 
     def select_section(self, section_id: str) -> SettingsPage:
         """Show the page of ``section_id`` and select its category.

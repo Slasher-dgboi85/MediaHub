@@ -9,6 +9,7 @@ ignored as before, and other settings are not touched.
 
 from __future__ import annotations
 
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QCheckBox, QLabel, QVBoxLayout, QWidget
 
 from app.core.config import AppConfig, ConfigManager
@@ -32,6 +33,9 @@ class SettingsPage(QWidget):
     section_id: str = ""
     title: str = ""
 
+    settings_saved = Signal()
+    """Emitted after a setting was saved successfully."""
+
     def __init__(
         self,
         *,
@@ -40,6 +44,7 @@ class SettingsPage(QWidget):
         theme_application: ThemeApplication,
         paths: AppPaths | None = None,
         database: object | None = None,
+        tray_available: bool | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -49,6 +54,14 @@ class SettingsPage(QWidget):
         self.theme_application = theme_application
         self.paths = paths if paths is not None else config_manager.paths
         self.database = database
+        if tray_available is None:
+            from PySide6.QtWidgets import QSystemTrayIcon
+
+            try:
+                tray_available = bool(QSystemTrayIcon.isSystemTrayAvailable())
+            except Exception:  # noqa: BLE001 - tray check must never fail
+                tray_available = False
+        self.tray_available = bool(tray_available)
         self._loading = False
 
         self.page_layout = QVBoxLayout(self)
@@ -104,6 +117,7 @@ class SettingsPage(QWidget):
             self.show_message(f"Could not save settings: {exc}", error=True)
             return False
         self.show_message("Settings saved.", success=True)
+        self.settings_saved.emit()
         return True
 
 

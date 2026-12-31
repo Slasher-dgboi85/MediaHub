@@ -29,7 +29,8 @@
     "enabled": true,
     "minimize_to_tray": true,
     "close_to_tray_when_active": true,
-    "show_notifications": true
+    "show_notifications": true,
+    "confirm_exit_with_active_tasks": true
   },
   "storage": {
     "data_dir": null,

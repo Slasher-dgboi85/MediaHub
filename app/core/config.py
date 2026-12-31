@@ -301,15 +301,30 @@ class StartupConfig:
 
 @dataclass(frozen=True)
 class TrayConfig:
-    """System tray preferences.  The tray itself is added in Version 1.0-G."""
+    """System tray and background behaviour preferences (Version 1.0-G).
+
+    ``minimize_to_tray`` hides the window in the tray when the window is
+    minimized while background tasks are active.  ``close_to_tray_when_active``
+    hides the window in the tray when the window is closed while background
+    tasks are active.  ``confirm_exit_with_active_tasks`` asks before an
+    explicit exit stops active tasks.  Older settings files without the newer
+    options stay compatible: missing options use these defaults.
+    """
 
     enabled: bool = True
     minimize_to_tray: bool = True
     close_to_tray_when_active: bool = True
     show_notifications: bool = True
+    confirm_exit_with_active_tasks: bool = True
 
     _FIELDS: ClassVar[frozenset[str]] = frozenset(
-        {"enabled", "minimize_to_tray", "close_to_tray_when_active", "show_notifications"}
+        {
+            "enabled",
+            "minimize_to_tray",
+            "close_to_tray_when_active",
+            "show_notifications",
+            "confirm_exit_with_active_tasks",
+        }
     )
 
     @classmethod
@@ -326,6 +341,7 @@ class TrayConfig:
             minimize_to_tray=reader.boolean("minimize_to_tray", True),
             close_to_tray_when_active=reader.boolean("close_to_tray_when_active", True),
             show_notifications=reader.boolean("show_notifications", True),
+            confirm_exit_with_active_tasks=reader.boolean("confirm_exit_with_active_tasks", True),
         )
 
 

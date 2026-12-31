@@ -1,4 +1,9 @@
-"""General settings page: language, confirm on exit and startup preferences."""
+"""General settings page: language, confirm on exit, startup and system tray.
+
+Version 1.0-G adds the system tray controls.  Every value is saved through
+the existing :class:`~app.core.config.ConfigManager` in the existing settings
+file; no second settings store is used.
+"""
 
 from __future__ import annotations
 
@@ -63,15 +68,76 @@ class GeneralPage(SettingsPage):
         self.launch_at_login_check.setToolTip("Starting with Windows is planned for a later version.")
         self.page_layout.addWidget(self.launch_at_login_check)
 
-        self.start_minimized_check = QCheckBox("Start minimized to the system tray (not available yet)", self)
+        self.start_minimized_check = QCheckBox("Start minimized to the system tray", self)
         self.start_minimized_check.setObjectName("startMinimizedCheck")
-        self.start_minimized_check.setEnabled(False)
-        self.start_minimized_check.setToolTip("The system tray is planned for a later version.")
+        self.start_minimized_check.setEnabled(self.tray_available)
+        if self.tray_available:
+            self.start_minimized_check.setToolTip("MediaHub starts hidden in the system tray.")
+        else:
+            self.start_minimized_check.setToolTip("The system tray is not available on this system.")
+        self.start_minimized_check.setChecked(config.startup.start_minimized_to_tray)
+        self.start_minimized_check.toggled.connect(self._on_start_minimized_changed)
         self.page_layout.addWidget(self.start_minimized_check)
 
         self.last_page_label = QLabel(f"Last saved page: {config.startup.last_page}", self)
         self.last_page_label.setObjectName("emptyState")
         self.page_layout.addWidget(self.last_page_label)
+
+        # -- System tray (Version 1.0-G) ---------------------------------
+        tray_label = QLabel("System tray and background behaviour", self)
+        tray_label.setObjectName("filterLabel")
+        self.page_layout.addWidget(tray_label)
+
+        if self.tray_available:
+            status_text = (
+                "System tray: available. MediaHub can stay available in the tray while "
+                "background tasks are active."
+            )
+        else:
+            status_text = (
+                "System tray: not available on this system. MediaHub keeps running as a "
+                "normal desktop window and does not pretend to run in the tray."
+            )
+        self.tray_status_label = QLabel(status_text, self)
+        self.tray_status_label.setObjectName("emptyState")
+        self.tray_status_label.setWordWrap(True)
+        self.page_layout.addWidget(self.tray_status_label)
+
+        self.tray_enabled_check = QCheckBox("Enable system tray integration", self)
+        self.tray_enabled_check.setObjectName("trayEnabledCheck")
+        self.tray_enabled_check.setChecked(config.tray.enabled)
+        self.tray_enabled_check.toggled.connect(self._on_tray_enabled_changed)
+        self.page_layout.addWidget(self.tray_enabled_check)
+
+        self.tray_minimize_check = QCheckBox(
+            "Minimize to the system tray while background tasks are active", self
+        )
+        self.tray_minimize_check.setObjectName("trayMinimizeCheck")
+        self.tray_minimize_check.setChecked(config.tray.minimize_to_tray)
+        self.tray_minimize_check.toggled.connect(self._on_tray_minimize_changed)
+        self.page_layout.addWidget(self.tray_minimize_check)
+
+        self.tray_close_check = QCheckBox(
+            "Close the window to the system tray while background tasks are active", self
+        )
+        self.tray_close_check.setObjectName("trayCloseCheck")
+        self.tray_close_check.setChecked(config.tray.close_to_tray_when_active)
+        self.tray_close_check.toggled.connect(self._on_tray_close_changed)
+        self.page_layout.addWidget(self.tray_close_check)
+
+        self.confirm_exit_with_tasks_check = QCheckBox(
+            "Ask for confirmation before exiting with active background tasks", self
+        )
+        self.confirm_exit_with_tasks_check.setObjectName("confirmExitWithTasksCheck")
+        self.confirm_exit_with_tasks_check.setChecked(config.tray.confirm_exit_with_active_tasks)
+        self.confirm_exit_with_tasks_check.toggled.connect(self._on_confirm_exit_with_tasks_changed)
+        self.page_layout.addWidget(self.confirm_exit_with_tasks_check)
+
+        self.tray_notifications_check = QCheckBox("Show system tray notifications", self)
+        self.tray_notifications_check.setObjectName("trayNotificationsCheck")
+        self.tray_notifications_check.setChecked(config.tray.show_notifications)
+        self.tray_notifications_check.toggled.connect(self._on_tray_notifications_changed)
+        self.page_layout.addWidget(self.tray_notifications_check)
 
     # -- Reading and writing ----------------------------------------------
 
@@ -84,6 +150,12 @@ class GeneralPage(SettingsPage):
             self._select_language(config.general.language)
             self.confirm_on_exit_check.setChecked(config.general.confirm_on_exit)
             self.restore_last_page_check.setChecked(config.startup.restore_last_page)
+            self.start_minimized_check.setChecked(config.startup.start_minimized_to_tray)
+            self.tray_enabled_check.setChecked(config.tray.enabled)
+            self.tray_minimize_check.setChecked(config.tray.minimize_to_tray)
+            self.tray_close_check.setChecked(config.tray.close_to_tray_when_active)
+            self.confirm_exit_with_tasks_check.setChecked(config.tray.confirm_exit_with_active_tasks)
+            self.tray_notifications_check.setChecked(config.tray.show_notifications)
         finally:
             self._loading = False
         self.last_page_label.setText(f"Last saved page: {config.startup.last_page}")
@@ -133,3 +205,45 @@ class GeneralPage(SettingsPage):
         updated = replace(config, startup=replace(config.startup, restore_last_page=checked))
         self.save_config(updated)
         self.refresh()
+
+    def _on_start_minimized_changed(self, checked: bool) -> None:
+        if self._loading:
+            return
+        config = self.current_config
+        if checked == config.startup.start_minimized_to_tray:
+            return
+        updated = replace(config, startup=replace(config.startup, start_minimized_to_tray=checked))
+        self.save_config(updated)
+        self.refresh()
+
+    def _save_tray(self, **changes: bool) -> None:
+        """Save one or more tray options through ConfigManager."""
+        config = self.current_config
+        updated = replace(config, tray=replace(config.tray, **changes))
+        self.save_config(updated)
+        self.refresh()
+
+    def _on_tray_enabled_changed(self, checked: bool) -> None:
+        if self._loading or checked == self.current_config.tray.enabled:
+            return
+        self._save_tray(enabled=checked)
+
+    def _on_tray_minimize_changed(self, checked: bool) -> None:
+        if self._loading or checked == self.current_config.tray.minimize_to_tray:
+            return
+        self._save_tray(minimize_to_tray=checked)
+
+    def _on_tray_close_changed(self, checked: bool) -> None:
+        if self._loading or checked == self.current_config.tray.close_to_tray_when_active:
+            return
+        self._save_tray(close_to_tray_when_active=checked)
+
+    def _on_confirm_exit_with_tasks_changed(self, checked: bool) -> None:
+        if self._loading or checked == self.current_config.tray.confirm_exit_with_active_tasks:
+            return
+        self._save_tray(confirm_exit_with_active_tasks=checked)
+
+    def _on_tray_notifications_changed(self, checked: bool) -> None:
+        if self._loading or checked == self.current_config.tray.show_notifications:
+            return
+        self._save_tray(show_notifications=checked)

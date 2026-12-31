@@ -9,6 +9,7 @@ Structure:
 * :mod:`app.ui.pages` - the seven primary pages.
 * :mod:`app.ui.settings` - the Settings window with eleven section pages.
 * :mod:`app.ui.customizer` - the Theme Customizer window (Version 1.0-F).
+* :mod:`app.ui.tray` - system tray icon, menu and notifications (Version 1.0-G).
 
 Every colour in the interface comes from :class:`~app.themes.manager.ThemeManager`
 through the semantic colour tokens.  Page modules never contain colour values.
@@ -37,7 +38,8 @@ from app.ui.pages import (
 )
 from app.ui.customizer import ThemeCustomizerWindow
 from app.ui.settings import SETTINGS_SECTIONS, SettingsWindow
-from app.ui.theme_application import ThemeApplication, build_stylesheet
+from app.ui.theme_application import ThemeApplication, build_stylesheet, build_tray_icon
+from app.ui.tray import TrayController
 
 __all__ = [
     "AnimePage",
@@ -59,7 +61,9 @@ __all__ = [
     "Sidebar",
     "ThemeApplication",
     "ThemeCustomizerWindow",
+    "TrayController",
     "TvSeriesPage",
     "build_stylesheet",
+    "build_tray_icon",
     "find_window_icon",
 ]

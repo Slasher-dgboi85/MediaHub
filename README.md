@@ -5,22 +5,26 @@ and reading anime, movies, TV series, manga, manhwa and novels in one place.
 It is written in Python. The desktop interface uses PySide6, and personal
 data is stored in a local SQLite database.
 
-> **Current status: Version 1.0-F — Theme Customizer Interface.**
+> **Current status: Version 1.0-G — System Tray Foundation.**
 > Version 1.0-A (paths, configuration, logging, error types, package layout),
 > Version 1.0-B (SQLite database layer with SQLAlchemy 2.x), Version 1.0-C
 > (theme engine, semantic colour tokens, the Light, Dark and Pure Black Mode
 > built-in themes, WCAG contrast warnings), Version 1.0-D (monochromatic
-> palette generator and theme customizer backend) and Version 1.0-E (desktop
-> shell, seven navigation tabs, pages and Settings) are complete.
-> Version 1.0-F adds the graphical Theme Customizer: an interactive colour
-> wheel, HEX/RGB input, the monochromatic palette generator with selectable
-> shades, an editor for all 14 semantic colour tokens, a live preview of the
-> unsaved theme, WCAG accessibility information and complete theme management
-> (new, open, save, apply, rename, duplicate, delete, reset, import, export,
-> cancel). It opens from Settings -> Appearance -> Customize Theme.
+> palette generator and theme customizer backend), Version 1.0-E (desktop
+> shell, seven navigation tabs, pages and Settings) and Version 1.0-F
+> (graphical Theme Customizer) are complete.
+> Version 1.0-G adds the system tray: a programmatically drawn MediaHub tray
+> icon, a seven-entry tray context menu (Open, Resume Previous Session,
+> Background Task Status, Pause/Resume Background Tasks, Settings, Exit),
+> close and minimize behaviour that keeps MediaHub in the tray only while
+> background tasks are active, tray notifications, tray controls in Settings
+> -> General and the background task service foundation that later modules
+> use. When the system tray is not available, MediaHub stays a normal desktop
+> application and says so; it does not pretend to run in the tray.
 > **Content is still empty in this version.** The pages show structure and
-> meaningful empty states. External search, sources, playback, readers, TTS
-> and the system tray belong to later stages.
+> meaningful empty states. External search, sources, playback, readers and
+> TTS belong to later stages. No media task is invented: the background task
+> service reports idle until a real worker registers a task.
 
 ## What works now
 
@@ -52,8 +56,17 @@ data is stored in a local SQLite database.
   colour wheel, HEX/RGB input, palette generator panel, semantic token
   editor, live preview, contrast panel and theme management. See "Theme
   Customizer interface (Version 1.0-F)" below.
-- Empty package folders (`source_manager`, `media`, `tts`, `background`) keep
-  the planned module boundaries. They have no code yet.
+- `app.background` is the background task service foundation (Version 1.0-G):
+  `BackgroundTaskService`, `BackgroundTask` and `TaskStatus` with Qt signals,
+  pause and resume, status text and thread-safe updates. See "System tray and
+  background tasks (Version 1.0-G)" below.
+- `app.ui.tray` is the system tray controller (Version 1.0-G): tray icon,
+  context menu, notifications and status synchronisation. The tray icon is
+  drawn in memory when no icon file exists in `assets/icons`.
+- Empty package folders (`source_manager`, `media`, `tts`) keep the planned
+  module boundaries. They have no code yet. `app.background` now contains the
+  task service foundation; download, playback, reading and Smart Preload
+  workers arrive in later stages.
 
 ## Requirements
 
@@ -66,7 +79,8 @@ data is stored in a local SQLite database.
 The theme engine, the palette generator and the theme customizer use only the
 Python standard library. Versions 1.0-C and 1.0-D add no new package; Version
 1.0-E adds PySide6. Version 1.0-F adds the Theme Customizer interface and no
-new package.
+new package. Version 1.0-G adds the system tray and background task service
+and no new package; the tray uses `QSystemTrayIcon` and `QMenu` from PySide6.
 
 ## Install and run on Windows
 
@@ -1304,6 +1318,202 @@ offscreen platform): see the Tests section below.
 - Later stages: Discover backend, Source Manager, readers, video player, TTS,
   Smart Preload, background services, Windows packaging.
 
+## System tray and background tasks (Version 1.0-G)
+
+Version 1.0-G adds a Windows-compatible system tray foundation. MediaHub can
+stay available in the background while real background work is active, and it
+shuts down normally when there is no such work. The tray uses
+`QSystemTrayIcon` and `QMenu` from PySide6.
+
+### System tray support
+
+- The tray icon is created only when the setting `tray.enabled` is true and
+  `QSystemTrayIcon.isSystemTrayAvailable()` reports a tray. The tooltip shows
+  `MediaHub - <task status>` so the real task state is always visible.
+- The icon is a clean in-memory drawing (a rounded blue tile with a white
+  play mark). A green badge appears on the icon while background work is
+  active. If `assets/icons/mediahub.png`, `mediahub.ico` or `mediahub.svg`
+  exists, that file is used instead. No external file is required.
+- No new colour values are added to page modules: the icon drawing lives in
+  `app/ui/theme_application.py`, the one module that may hold colour values.
+- A single click (`Trigger`) or double click (`DoubleClick`) on the tray icon
+  restores the main window. A right click opens the context menu.
+- When the system tray is not available, MediaHub does not crash and does
+  not create a tray. The window stays a normal desktop window. Settings ->
+  General shows "System tray: not available on this system" and Start
+  minimized to the tray is disabled. If starting minimized to the tray is
+  saved but the tray is missing, the window is shown and a warning is logged.
+- The tray menu keeps the operating system's native appearance; no theme
+  rule is added for the menu.
+
+### Tray context menu
+
+| Entry | Behaviour | Enabled state |
+| --- | --- | --- |
+| Open MediaHub | Shows, restores and focuses the main window; keeps the current page | Always |
+| Resume Previous Session | Restores the saved last page (`startup.last_page`) and shows the window; uses only saved state, never invents progress | Always |
+| Background Task Status: ... | Shows the real status text from the task service, for example "No background tasks running." | Information only (disabled) |
+| Pause Background Tasks | Pauses all pausable tasks through the task service and shows a notification | Only when a pausable task exists |
+| Resume Background Tasks | Resumes all paused tasks through the task service and shows a notification | Only when a paused task exists |
+| Settings | Opens the existing Settings window (never a second copy) | Always |
+| Exit MediaHub | Saves state, stops services, removes the tray icon and quits; asks first when tasks are active and the setting is on | Always |
+
+Separators divide the window actions, the task actions and the Settings/Exit
+actions. The status text comes from `BackgroundTaskService.status_text()`:
+
+| Real state | Status text |
+| --- | --- |
+| No tasks ever registered or all removed | `No background tasks running.` |
+| 1 running task | `1 background task running.` |
+| 2 or more running tasks | `2 background tasks running.` (true count) |
+| Only paused tasks | `Background tasks paused.` |
+| Running and paused tasks | `1 background task running and 2 tasks paused.` (true counts) |
+| Last finished task completed | `Last background task completed.` |
+| Last finished task failed | `Background task failed: <name>.` |
+
+### Close and minimize behaviour
+
+| User action | No active background work | Active background work |
+| --- | --- | --- |
+| Close the main window (X) | Saves the last page, closes Settings, stops the task service, removes the tray icon and exits normally. MediaHub does not stay in the tray. | If the tray is available and `tray.close_to_tray_when_active` is on: saves the state, hides the window, keeps MediaHub in the tray and shows a notification. Otherwise: asks for confirmation when `tray.confirm_exit_with_active_tasks` is on, then exits normally. |
+| Minimize the window | Normal minimize to the taskbar. | If the tray is available and `tray.minimize_to_tray` is on: saves the state, hides the window in the tray and notifies. Otherwise: normal minimize. |
+| Exit MediaHub (tray menu) | Saves state, stops services, removes the tray icon and quits. | Asks for confirmation when `tray.confirm_exit_with_active_tasks` is on (explains that exiting stops the tasks); on Yes, exits regardless of active work; on No, stays open. |
+
+The main window has an explicit shutdown flag (`exiting`). An explicit exit
+sets it before closing, so the close event cannot loop. Shutdown is
+idempotent: calling `exit_application()` or closing again is safe. The old
+"Ask for confirmation before closing MediaHub" option (`general.confirm_on_exit`)
+still works before these steps.
+
+### Background task service architecture
+
+```text
+app/background/
+    __init__.py   Exports BackgroundTaskService, BackgroundTask, TaskStatus
+    tasks.py      TaskStatus, BackgroundTask, BackgroundTaskService
+```
+
+`BackgroundTaskService` is a small `QObject` registry that future modules
+(downloads, playback, reading, Smart Preload) use. It does not run work
+itself and creates no tasks on its own.
+
+| API | Purpose |
+| --- | --- |
+| `register_task(task_id, name, category, *, pausable=False, status=TaskStatus.RUNNING, message="")` | Add a task; returns an immutable `BackgroundTask` snapshot |
+| `unregister_task(task_id)` | Remove a task; returns `True` when it existed |
+| `get_task(task_id)`, `tasks`, `active_tasks()`, `active_count`, `has_active_work`, `is_idle` | Query state |
+| `set_status(task_id, status, *, message=None, progress=None)` | Change status, message and progress (clamped to 0..1) |
+| `complete_task(task_id, message="")`, `fail_task(task_id, error="")` | Report completion or failure |
+| `pause_task(task_id)`, `resume_task(task_id)` | Pause or resume one task (only pausable tasks can pause) |
+| `pause_all()`, `resume_all()` | Pause all pausable running tasks or resume all paused tasks; return the count |
+| `pausable_tasks()`, `paused_tasks()`, `resumable_tasks()`, `can_pause`, `can_resume` | Query pause/resume options |
+| `status_text()` | Summary text generated from the real state |
+| `shutdown()` | Idempotent stop: removes tasks and refuses new registrations |
+
+`TaskStatus` has `pending`, `running`, `paused`, `completed`, `failed` and
+`cancelled`. Pending, running and paused count as active work. A completed or
+failed task is not active work, but its outcome stays in the status text.
+
+Signals: `task_registered(str)`, `task_started(str)`,
+`task_unregistered(str)`, `task_status_changed(str, str)`,
+`task_completed(str, str)`, `task_failed(str, str)`, `tasks_changed()` and
+`status_changed(str)`. All state changes are protected by a lock and signals
+are emitted without the lock held. A worker thread can call the service; a
+receiver in the GUI thread (the tray controller) gets the signals through the
+Qt event queue, so menu, tooltip and icon updates happen on the GUI thread.
+The service owns no threads and runs no long operation on the GUI thread.
+
+### Notifications
+
+Tray notifications use `QSystemTrayIcon.showMessage()` when the tray exists,
+`tray.show_notifications` is on and the system supports messages. MediaHub
+sends: "MediaHub is still running in the system tray because background tasks
+are active." when it hides to the tray, "Background task completed" with the
+task name, "Background task failed" with the message, "Background tasks
+paused" and "Background tasks resumed" with the count. The same title and
+message twice in a row is not repeated. Without a tray or without message
+support, no notification is sent.
+
+### Settings integration (Settings -> General)
+
+| Control | Configuration option | Default |
+| --- | --- | --- |
+| Enable system tray integration | `tray.enabled` | `true` |
+| Start minimized to the system tray (enabled only when a tray is available) | `startup.start_minimized_to_tray` | `false` |
+| Minimize to the system tray while background tasks are active | `tray.minimize_to_tray` | `true` |
+| Close the window to the system tray while background tasks are active | `tray.close_to_tray_when_active` | `true` |
+| Ask for confirmation before exiting with active background tasks | `tray.confirm_exit_with_active_tasks` | `true` |
+| Show system tray notifications | `tray.show_notifications` | `true` |
+
+All values are saved through the existing `ConfigManager` in the existing
+`settings.json`; no second settings file is created. `tray.confirm_exit_with_active_tasks`
+is the only new option and has the default `true`, so older settings files
+without it load with no warning. Changes to `tray.enabled` take effect at
+once without a restart (the tray icon is created or removed); other tray
+options are read at the moment they are needed. `startup.launch_at_login`
+stays disabled and is never turned on automatically. The Background page of
+Settings remains a placeholder for later background services.
+
+### Session restoration
+
+Resume Previous Session and the normal startup use only the saved
+`startup.restore_last_page` and `startup.last_page` values plus the active
+theme. The main window restores the previous navigation page and the existing
+library state stays untouched. No playback or reading progress is invented
+because none is saved yet.
+
+### Tray and background task tests
+
+```powershell
+python -m pytest tests/test_background_tasks.py tests/test_ui_tray.py
+```
+
+Version 1.0-G adds 62 tests: 21 for the background task service (idle state,
+registration and removal, duplicate and invalid input, status changes,
+completion, failure, pause and resume, pause all and resume all, status text,
+shutdown idempotency, and thread-safe updates from worker threads) and 38 for
+the system tray (programmatic icon, tray-unavailable fallback, tray menu
+entries and separators, enabled states, activation clicks, Open MediaHub,
+Resume Previous Session, status synchronisation, pause and resume actions,
+Settings without duplicates, notifications and deduplication, disabled
+notifications, close with and without active tasks, minimize behaviour,
+explicit exit and cancellation, shutdown idempotency, disabled tray
+preference, start minimized to tray, general page tray controls, settings
+persistence, old settings compatibility and live tray setting changes), plus
+3 import checks for the new modules. All GUI tests use the Qt offscreen
+platform with a fake tray icon and dispose their windows.
+
+Version 1.0-G test results (Linux, Python 3.12.3, PySide6 6.12.1, Qt
+offscreen platform): see the Tests section below.
+
+### Known limitations of Version 1.0-G
+
+- The system tray was not tested on Windows or viewed on a physical screen.
+  Automated tests use the Qt offscreen platform and a fake tray icon. Real
+  Windows behaviour (icon size, notification centre, click reasons, taskbar
+  and tray layout) is not verified.
+- The offscreen Qt platform reports no system tray, so the offscreen run
+  exercises the tray-unavailable fallback and the fake-icon tests, not a real
+  tray icon.
+- There is no download, playback, reading or Smart Preload worker yet. The
+  background task service stays idle until a later module registers a task.
+  No fake task is created to demonstrate the tray.
+- The Background settings page is still a placeholder; the tray controls are
+  on the General page as requested.
+- Start with Windows (launch at login) and automatic login startup are not
+  part of this version.
+- "Resume Previous Session" restores the saved page only. Media playback,
+  reading position and window size changes during a session are not saved
+  yet.
+- Pause and Resume act on tasks that report `pausable=True`. The service
+  records the state; a future worker must react to the state change.
+
+### Deferred to later stages
+
+- Version 1.0-H: packaging and the Version 1.0 handoff.
+- Later stages: Discover backend, Source Manager, readers, video player, TTS,
+  Smart Preload, background workers, Windows packaging.
+
 ## Database
 
 MediaHub uses one local SQLite file and SQLAlchemy 2.x. There is no remote
@@ -1490,11 +1700,13 @@ MediaHub/
             pages/          The seven primary pages (Version 1.0-E)
             settings/       Settings window and its eleven section pages (1.0-E)
             customizer/     Theme Customizer window and widgets (Version 1.0-F)
+            tray/           System tray icon, menu and notifications (Version 1.0-G)
         source_manager/     Source registry and detection (Version 1.3)
             adapters/       One module per website
         media/              Readers and video player (Versions 1.4 to 1.6)
         tts/                Online and offline narration (Version 1.7)
-        background/         Tray service, background tasks, smart preload (Version 1.8)
+        background/         Background task service foundation (Version 1.0-G),
+                            smart preload (Version 1.8)
     assets/
         icons/  images/  styles/
     data/  cache/  logs/    Empty placeholders; runtime data goes to user folders
@@ -1511,7 +1723,7 @@ Website-specific code stays in `source_manager/adapters`.
 python -m pytest
 ```
 
-The suite has 829 tests. It covers path management for the three operating
+The suite has 891 tests. It covers path management for the three operating
 system layouts, configuration loading and repair, saving, logging setup, error
 types, the entry point, database creation and initialization, sessions, schema
 versions, migrations, every model, foreign keys, duplicate rules and
@@ -1541,16 +1753,21 @@ customizer window and its integration (opening from Appearance, theme
 creation from templates, save/apply, persistence after restart, rename,
 duplicate, delete, reset, import/export, built-in protection, Pure Black
 integrity, cancellation, storage and configuration failures) and 8 import
-checks for the new modules.
+checks for the new modules. Version 1.0-G adds 62 tests in
+`tests/test_background_tasks.py` and `tests/test_ui_tray.py` (background task
+service, tray icon, tray menu actions, pause/resume, notifications, close and
+minimize behaviour, explicit exit, settings persistence, session restoration,
+tray-unavailable fallback, shutdown cleanup, thread-safe task updates and
+runtime tray setting changes) plus 3 import checks for the new modules.
 
-Version 1.0-F test results (Linux, Python 3.12.3, PySide6 6.12.1, Qt
-offscreen platform): `829 passed` in the workspace and `829 passed` from a
-fresh extraction of `MediaHub-v1.0-F.zip`. The 59 new tests and the 152
-tests from Version 1.0-E all pass with `QT_QPA_PLATFORM=offscreen`; the 618
-tests from Versions 1.0-A to 1.0-D still pass. No Windows test run was
-performed because this build is made on Linux; Windows behaviour (paths,
-permissions, fonts, window manager and native Qt platform) is not verified on
-a Windows machine. The interface was not viewed on a physical screen.
+Version 1.0-G test results (Linux, Python 3.12.3, PySide6 6.12.1, Qt
+offscreen platform): `891 passed` in the workspace and `891 passed` from a
+fresh extraction of `MediaHub-v1.0-G.zip`. The 62 new tests and all tests
+from Versions 1.0-A to 1.0-F still pass. No Windows test run was performed
+because this build is made on Linux; Windows tray behaviour (icon size,
+notification centre, click reasons, taskbar and tray layout) is not verified
+on a Windows machine. The interface was not viewed on a physical screen and
+no real operating system tray was used.
 
 ## Development stages
 
@@ -1562,7 +1779,7 @@ a Windows machine. The interface was not viewed on a physical screen.
 | 1.0-D | Colour palette generator and theme customizer logic | Done |
 | 1.0-E | Desktop shell, seven tabs, pages, Settings | Done |
 | 1.0-F | Theme Customizer interface | Done |
-| 1.0-G | System tray foundation | Planned |
+| 1.0-G | System tray foundation | Done |
 | 1.0-H | Packaging and Version 1.0 handoff | Planned |
 
 Later versions: personal library (1.1), discover and metadata (1.2), source
